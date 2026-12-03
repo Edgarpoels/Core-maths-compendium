@@ -632,3 +632,10 @@ figure.viz { margin: 1.4rem auto 1.8rem; max-width: 780px; background: var(--pap
 .course-box { background: var(--white); border:1px solid var(--grid); border-left:4px solid var(--green); border-radius: var(--radius); padding:1.6rem; max-width:640px; margin:0 auto 1.6rem; }
 .course-box h3 { margin-top:0; }
 .course-notes { max-width:640px; margin:0 auto; padding-left:1.2rem; line-height:1.6; }
+
+/* Twelve nav links no longer fit between 861px and 1240px (a laptop at 125% zoom), and the page scrolled sideways:
+   use the menu button there too. */
+@media (max-width: 1240px) {
+  .nav-links { display: none; }
+  .hamburger { display: flex; }
+}

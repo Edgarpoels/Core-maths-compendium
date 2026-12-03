@@ -28,6 +28,7 @@ class Game {
   constructor(code, local) { this.socks = new Map(); this.timers = {}; this.local = local;
     let saved = null; try { saved = JSON.parse(localStorage.getItem('xg-game-' + code)); } catch (e) {}
     this.g = saved && Date.now() - saved.created < 6 * 3600e3 ? saved : { code, created: Date.now(), phase: 'lobby', players: {}, called: [], chosen: [], feed: [], pending: {}, chooser: null, last: null };
+    this.g.events = this.g.events || []; this.g.rounds = this.g.rounds || []; this.g.evn = this.g.evn || 0;   // records for the scenes: older saved games have none
     for (const p of Object.values(this.g.players)) p.on = false;
     for (const pid of Object.keys(this.g.pending)) this.timers[pid] = setTimeout(() => { if (this.g.pending[pid]) { this.autoAct(pid); this.pushAll(); } }, Math.max(0, this.g.pending[pid].until - Date.now()) + 300); }
   save() { try { localStorage.setItem('xg-game-' + this.g.code, JSON.stringify(this.g)); } catch (e) {} }
@@ -46,8 +47,8 @@ class Game {
   hostView() {
     const g = this.g;
     return { t: 'host', code: g.code, phase: g.phase, called: g.called, chosen: g.chosen, last: g.last, feed: g.feed.slice(-14),
-      board: this.board(), pending: Object.entries(g.pending).map(([pid, a]) => ({ name: g.players[pid]?.name, kind: a.kind, until: a.until })),
-      chooser: g.chooser ? g.players[g.chooser]?.name : null };
+      board: this.board(), pending: Object.entries(g.pending).map(([pid, a]) => ({ id: pid, name: g.players[pid]?.name, kind: a.kind, until: a.until, secs: ACTION_SECONDS })),
+      chooser: g.chooser ? g.players[g.chooser]?.name : null, events: g.events, rounds: g.rounds };
   }
   playerView(pid) {
     const g = this.g, p = g.players[pid]; if (!p) return { t: 'gone' };
@@ -55,13 +56,21 @@ class Game {
     return { t: 'me', code: g.code, phase: g.phase, name: p.name, grid: p.grid, ready: p.ready, crossed: g.called, last: g.last, score: p.score, bank: p.bank, jumper: p.jumper, ice: p.ice,
       rank, of: b.length, news: p.news.slice(-12), action: g.pending[pid] ? { kind: g.pending[pid].kind, until: g.pending[pid].until, targets: b.filter(x => x.id !== pid).map(x => ({ id: x.id, name: x.name })) } : null,
       choosing: g.chooser === pid && g.phase === 'play', left: REFS.filter(r => !g.called.includes(r)),
-      top: g.phase === 'end' ? b.slice(0, 3).map(x => ({ name: x.name, total: x.total })) : null };
+      top: g.phase === 'end' ? b.slice(0, 3).map(x => ({ name: x.name, total: x.total })) : null,
+      events: g.events.filter(e => e.actor.id === pid || (e.target && e.target.id === pid)),          // only the scenes this player is in
+      waiting: [...Object.keys(g.pending), g.phase === 'play' ? g.chooser : null].filter(k => k && k !== pid && g.players[k]).map(k => g.players[k].name) };
   }
   pushHost() { this.local(this.hostView()); }
   pushPlayer(pid) { for (const [ws, m] of this.socks) if (m.pid === pid) this.send(ws, this.playerView(pid)); }
   pushAll() { this.save(); this.pushHost(); for (const pid of Object.keys(this.g.players)) this.pushPlayer(pid); }
   feed(txt, kind = '') { this.g.feed.push({ txt, kind, at: Date.now() }); }
   news(pid, txt) { const p = this.g.players[pid]; if (p) p.news.push(txt); }
+
+  // ------------------------------------------------------------ a record of what each special did, for the scenes on screen. It decides nothing.
+  snap(...ids) { const o = {}; for (const id of ids) { const p = this.g.players[id]; if (p) o[id] = { score: p.score, bank: p.bank }; } return o; }
+  ev(kind, pid, o = {}) { const g = this.g, p = g.players[pid];
+    const e = { id: ++g.evn, n: g.called.length, ref: g.last, kind, actor: { id: pid, name: p ? p.name : '' }, target: null, amount: 0, outcome: 'done', auto: false, ...o };
+    if (o.before) e.after = this.snap(...Object.keys(o.before)); g.events.push(e); return e; }
 
   // ------------------------------------------------------------ messages
   onMsg(ws, meta, m) {
@@ -93,6 +102,11 @@ class Game {
       }
       if (m.t === 'skipwait') { for (const pid of Object.keys(g.pending)) this.autoAct(pid); if (g.chooser) { this.feed(`${g.players[g.chooser]?.name || 'A student'} ran out of time to choose`, ''); g.chooser = null; } return this.pushAll(); }
       if (m.t === 'end') { g.phase = 'end'; this.finish(); return this.pushAll(); }
+      if (m.t === 'again' && g.phase === 'end') {          // same class, new grids, everything else back to the start
+        for (const k of Object.keys(this.timers)) clearTimeout(this.timers[k]);
+        for (const p of Object.values(g.players)) Object.assign(p, { grid: null, ready: false, score: 0, bank: 0, jumper: 0, ice: 0, news: [] });
+        Object.assign(g, { phase: 'lobby', called: [], chosen: [], feed: [], pending: {}, chooser: null, last: null, events: [], rounds: [], created: Date.now() });
+        this.feed('A new game with the same class', 'big'); return this.pushAll(); }
       return;
     }
     // ---- player actions
@@ -107,45 +121,51 @@ class Game {
   call(ref, chosen, by) {
     const g = this.g; g.called.push(ref); if (chosen) g.chosen.push(ref); g.last = ref;
     this.feed(`Square ${g.called.length}: ${ref}${by ? ' (chosen by ' + by + ')' : chosen ? ' (chosen)' : ''}`, 'call');
+    g.events = g.events.filter(e => e.n > g.called.length - 3); this.money = {};
     for (const pid of Object.keys(g.players)) this.resolve(pid, ref, false);
+    g.rounds = [...g.rounds, { n: g.called.length, ref, by: by || null, money: this.money }].slice(-3); this.money = null;
     if (g.called.length === 49 && !Object.keys(g.pending).length) { g.phase = 'end'; this.finish(); }
     this.pushAll();
   }
   resolve(pid, ref, quiet) {
     const g = this.g, p = g.players[pid]; if (!p || !p.grid) return; const it = p.grid[ref];
-    if (it[0] === 'm') { const v = +it.slice(1); p.score += v; if (!quiet) this.news(pid, `${ref}: +${v.toLocaleString('en-GB')}`); return; }
+    if (it[0] === 'm') { const v = +it.slice(1); p.score += v; if (!quiet) { this.news(pid, `${ref}: +${v.toLocaleString('en-GB')}`); if (this.money) this.money[v] = (this.money[v] || 0) + 1; } return; }
     const say = t => { if (!quiet) { this.news(pid, `${ref}: ${t}`); } };
+    const b = this.snap(pid), rec = (o = {}) => { if (!quiet) this.ev(it, pid, { before: b, ...o }); };
     switch (it) {
-      case 'doves': p.score *= 2; say('🕊️ Two Turtle Doves: score doubled!'); if (!quiet) this.feed(`${p.name}: 🕊️ doubled to ${p.score.toLocaleString('en-GB')}`); break;
-      case 'bomb': say('💣 Chocolate Bomb: running total wiped out!'); if (!quiet && p.score) this.feed(`${p.name}: 💣 Chocolate Bomb!`, 'bad'); p.score = 0; break;
-      case 'bank': p.bank += p.score; say(`🐷 Piggy Bank: banked ${p.score.toLocaleString('en-GB')}`); p.score = 0; break;
-      case 'jumper': p.jumper = 1; say('🧶 Warm Jumper: you are shielded from the next attack'); break;
-      case 'ice': p.ice = 1; say('🧊 Ice: the next attack bounces back'); break;
-      case 'turkey': if (quiet) break; say('🦃 Carve the Turkey: you choose the next square!'); if (!g.chooser) { g.chooser = pid; this.feed(`${p.name}: 🦃 chooses the next square`, 'big'); } break;
+      case 'doves': p.score *= 2; say('🕊️ Two Turtle Doves: score doubled!'); if (!quiet) this.feed(`${p.name}: 🕊️ doubled to ${p.score.toLocaleString('en-GB')}`); rec({ amount: p.score - b[pid].score }); break;
+      case 'bomb': say('💣 Chocolate Bomb: running total wiped out!'); if (!quiet && p.score) this.feed(`${p.name}: 💣 Chocolate Bomb!`, 'bad'); p.score = 0; rec({ amount: b[pid].score }); break;
+      case 'bank': p.bank += p.score; say(`🐷 Piggy Bank: banked ${p.score.toLocaleString('en-GB')}`); p.score = 0; rec({ amount: b[pid].score }); break;
+      case 'jumper': p.jumper = 1; say('🧶 Warm Jumper: you are shielded from the next attack'); rec(); break;
+      case 'ice': p.ice = 1; say('🧊 Ice: the next attack bounces back'); rec(); break;
+      case 'turkey': if (quiet) break; say('🦃 Carve the Turkey: you choose the next square!'); if (!g.chooser) { g.chooser = pid; this.feed(`${p.name}: 🦃 chooses the next square`, 'big'); rec(); } else rec({ outcome: 'taken' }); break;
       default: // targeted
         if (quiet) break;
-        g.pending[pid] = { kind: it, until: Date.now() + ACTION_SECONDS * 1000 };
+        g.pending[pid] = { kind: it, until: Date.now() + ACTION_SECONDS * 1000, n: g.called.length, ref };
         say({ thief: '🦹 Present Pincher: choose who to steal from', hug: '☃️ Warm Hug: choose who gets 1000 points', swap: '🎁 Gift Exchange: choose who to swap with', scrooge: "🎩 Scrooge: choose whose points to wipe out" }[it]);
         clearTimeout(this.timers[pid]); this.timers[pid] = setTimeout(() => { if (this.g.pending[pid]) { this.autoAct(pid); this.pushAll(); } }, ACTION_SECONDS * 1000 + 300);
     }
   }
   autoAct(pid) {
-    const ids = Object.keys(this.g.players).filter(k => k !== pid); if (!ids.length) { delete this.g.pending[pid]; return; }
+    const ids = Object.keys(this.g.players).filter(k => k !== pid); if (!ids.length) { const a = this.g.pending[pid]; delete this.g.pending[pid]; this.ev(a.kind, pid, { n: a.n, ref: a.ref, outcome: 'nobody', auto: true }); return; }
     const best = ids.sort((a, b) => this.g.players[b].score - this.g.players[a].score)[0];       // timed out: aims at the top running total
-    this.news(pid, '⏰ Time ran out, so the computer chose for you'); this.applyAction(pid, best);
+    this.news(pid, '⏰ Time ran out, so the computer chose for you'); this.auto = true; try { this.applyAction(pid, best); } finally { this.auto = false; }
   }
   applyAction(pid, tid) {
-    const g = this.g, a = g.players[pid], t = g.players[tid], kind = g.pending[pid].kind; delete g.pending[pid]; clearTimeout(this.timers[pid]);
+    const g = this.g, a = g.players[pid], t = g.players[tid], pend = g.pending[pid], kind = pend.kind; delete g.pending[pid]; clearTimeout(this.timers[pid]);
+    const b = this.snap(pid, tid), rec = (outcome, amount = 0) => this.ev(kind, pid, { n: pend.n === undefined ? g.called.length : pend.n, ref: pend.ref || g.last, target: { id: tid, name: t.name }, outcome, amount, auto: !!this.auto, before: b });
+    let out = 'done', amt = 0;
     const f = n => n.toLocaleString('en-GB');
-    if (kind === 'hug') { t.score += 1000; this.news(pid, `☃️ You gave ${t.name} 1000 points`); this.news(tid, `☃️ ${a.name} gave you 1000 points!`); this.feed(`☃️ ${a.name} gave ${t.name} 1000 points`); }
+    if (kind === 'hug') { t.score += 1000; this.news(pid, `☃️ You gave ${t.name} 1000 points`); this.news(tid, `☃️ ${a.name} gave you 1000 points!`); this.feed(`☃️ ${a.name} gave ${t.name} 1000 points`); amt = 1000; }
     else {
       let from = a, to = t;                            // attacker, victim
-      if (t.jumper === 1) { t.jumper = 2; this.news(tid, `🧶 Your Warm Jumper blocked ${a.name}'s ${this.label(kind)}`); this.news(pid, `🧶 ${t.name}'s Warm Jumper blocked you`); this.feed(`🧶 ${t.name} blocked ${a.name}'s ${this.label(kind)}`, 'big'); this.checkEnd(); return; }
-      if (t.ice === 1) { t.ice = 2; from = t; to = a; this.news(tid, `🧊 Your Ice sent ${a.name}'s ${this.label(kind)} straight back!`); this.news(pid, `🧊 ${t.name}'s Ice reflected it back at you!`); this.feed(`🧊 ${t.name}'s Ice reflected ${a.name}'s ${this.label(kind)}!`, 'big'); }
-      if (kind === 'thief') { const v = to.score; from.score += v; to.score = 0; this.news(from === a ? pid : tid, `🦹 You took ${f(v)} from ${to.name}`); this.news(to === a ? pid : tid, `🦹 ${from.name} took your ${f(v)}!`); this.feed(`🦹 ${from.name} stole ${f(v)} from ${to.name}`, 'bad'); }
-      if (kind === 'scrooge') { const v = to.score; to.score = 0; this.news(from === a ? pid : tid, `🎩 You wiped out ${to.name}'s ${f(v)}`); this.news(to === a ? pid : tid, `🎩 ${from.name} wiped out your ${f(v)}!`); this.feed(`🎩 ${from.name} wiped out ${to.name}'s points`, 'bad'); }
+      if (t.jumper === 1) { t.jumper = 2; this.news(tid, `🧶 Your Warm Jumper blocked ${a.name}'s ${this.label(kind)}`); this.news(pid, `🧶 ${t.name}'s Warm Jumper blocked you`); this.feed(`🧶 ${t.name} blocked ${a.name}'s ${this.label(kind)}`, 'big'); rec('blocked'); this.checkEnd(); return; }
+      if (t.ice === 1) { t.ice = 2; from = t; to = a; out = 'reflected'; this.news(tid, `🧊 Your Ice sent ${a.name}'s ${this.label(kind)} straight back!`); this.news(pid, `🧊 ${t.name}'s Ice reflected it back at you!`); this.feed(`🧊 ${t.name}'s Ice reflected ${a.name}'s ${this.label(kind)}!`, 'big'); }
+      if (kind === 'thief') { const v = to.score; amt = v; from.score += v; to.score = 0; this.news(from === a ? pid : tid, `🦹 You took ${f(v)} from ${to.name}`); this.news(to === a ? pid : tid, `🦹 ${from.name} took your ${f(v)}!`); this.feed(`🦹 ${from.name} stole ${f(v)} from ${to.name}`, 'bad'); }
+      if (kind === 'scrooge') { const v = to.score; amt = v; to.score = 0; this.news(from === a ? pid : tid, `🎩 You wiped out ${to.name}'s ${f(v)}`); this.news(to === a ? pid : tid, `🎩 ${from.name} wiped out your ${f(v)}!`); this.feed(`🎩 ${from.name} wiped out ${to.name}'s points`, 'bad'); }
       if (kind === 'swap') { const x = from.score; from.score = to.score; to.score = x; this.news(pid, `🎁 Scores swapped with ${t.name}`); this.news(tid, `🎁 ${a.name} swapped scores with you`); this.feed(`🎁 ${from.name} and ${to.name} swapped scores`); }
     }
+    rec(out, amt);
     this.checkEnd();
   }
   label(k) { return { thief: 'steal', scrooge: 'Scrooge', swap: 'swap', hug: 'hug' }[k]; }
@@ -169,7 +189,7 @@ let AC;function tone(fr,d,w=0,type='triangle',v=.22){if(!OPT.snd)return;try{AC=A
 function speak(t){if(!OPT.voice||!('speechSynthesis' in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;speechSynthesis.speak(u)}catch(e){}}
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function confetti(){if(calm())return;const c=$('#cf'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;const cols=['#A32A22','#2F8F6B','#E0B23E','#fff'];const P=Array.from({length:120},()=>({x:Math.random()*innerWidth,y:-20-Math.random()*300,vx:(Math.random()-.5)*2,vy:Math.random()*3+2,r:Math.random()*7+3,c:cols[Math.random()*4|0],a:0}));const t0=performance.now();(function q(t){const k=(t-t0)/3500;x.clearRect(0,0,c.width,c.height);if(k>1)return;P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.a+=.1;x.save();x.globalAlpha=1-k;x.translate(p.x,p.y);x.rotate(p.a);x.fillStyle=p.c;x.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);x.restore()});requestAnimationFrame(q)})(t0)}
-function overlay(top,ref,msg,ms=4000){$('#ovTop').textContent=top||'';$('#ovRef').textContent=ref||'';$('#ovMsg').textContent=msg||'';const o=$('#ov');o.classList.add('show');clearTimeout(overlay.t);overlay.t=setTimeout(()=>o.classList.remove('show'),ms);o.onclick=()=>o.classList.remove('show')}
+function overlay(top,ref,msg,ms=4000){$('#ovTop').textContent=top||'';$('#ovRef').textContent=ref||'';$('#ovMsg').textContent=msg||'';const o=$('#ov'),hide=()=>{if(!o.classList.contains('show'))return;clearTimeout(overlay.t);o.classList.remove('show');pump();if(!ST.open&&REDRAW)REDRAW()};o.classList.add('show');clearTimeout(overlay.t);overlay.t=setTimeout(hide,ms);o.onclick=hide}
 function modal(html){$('#mdBox').innerHTML=html;$('#md').classList.add('show')}function unmodal(){$('#md').classList.remove('show')}
 // ---------------------------------------------------------------- peer-to-peer link (no server, no accounts)
 const QP=new URLSearchParams(location.search);const PS=QP.get('ps');   // ?ps=host:port only for testing with a private PeerJS server
@@ -181,9 +201,106 @@ const playing=on=>document.body.classList.toggle('g-playing',on);
 const HERE=location.host+location.pathname.replace(/index\.html$/,'');
 const linkFor=c=>location.origin+location.pathname+'?code='+c+(PS?'&ps='+PS:'');
 const spaced=c=>c.slice(0,3)+' '+c.slice(3);
+// ---------------------------------------------------------------- a small QR code maker (written for this page: byte mode, error level M, versions 1 to 6, no outside service)
+function qrMatrix(text){
+ const bytes=[...new TextEncoder().encode(text)];
+ const V=[null,[26,10,1],[44,16,1],[70,26,1],[100,18,2],[134,24,2],[172,16,4]];   // version: [codewords in all, error-correction codewords per block, blocks]
+ let ver=0;for(let v=1;v<=6;v++){if(bytes.length<=V[v][0]-V[v][1]*V[v][2]-2){ver=v;break}}if(!ver)return null;
+ const [total,ecLen,nb]=V[ver],dataLen=total-ecLen*nb,size=17+4*ver;
+ // the data: mode 0100, length, the bytes, a terminator, then padding
+ const bits=[];const put=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push(v>>>i&1)};put(4,4);put(bytes.length,8);bytes.forEach(b=>put(b,8));
+ put(0,Math.min(4,dataLen*8-bits.length));while(bits.length%8)bits.push(0);
+ const data=[];for(let i=0;i<bits.length;i+=8)data.push(parseInt(bits.slice(i,i+8).join(''),2));for(let p=0xEC;data.length<dataLen;p^=0xEC^0x11)data.push(p);
+ // Reed-Solomon error correction over GF(256)
+ const mul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=z<<1^(z>>>7)*0x11D;z^=(y>>>i&1)*x}return z};
+ const gen=[];for(let i=0;i<ecLen-1;i++)gen.push(0);gen.push(1);for(let i=0,root=1;i<ecLen;i++){for(let j=0;j<ecLen;j++){gen[j]=mul(gen[j],root);if(j+1<ecLen)gen[j]^=gen[j+1]}root=mul(root,2)}
+ const rs=d=>{const r=gen.map(()=>0);for(const b of d){const f=b^r.shift();r.push(0);gen.forEach((c,i)=>r[i]^=mul(c,f))}return r};
+ const blocks=[],per=Math.floor(dataLen/nb);for(let b=0,k=0;b<nb;b++){const len=per+(b>=nb-dataLen%nb?1:0),d=data.slice(k,k+len);k+=len;blocks.push([d,rs(d)])}
+ const all=[];for(let i=0;i<=per;i++)for(const [d] of blocks)if(i<d.length)all.push(d[i]);for(let i=0;i<ecLen;i++)for(const [,e] of blocks)all.push(e[i]);
+ // the fixed patterns
+ const M=Array.from({length:size},()=>Array(size).fill(0)),F=Array.from({length:size},()=>Array(size).fill(false));
+ const set=(x,y,v)=>{if(x>=0&&y>=0&&x<size&&y<size){M[y][x]=v?1:0;F[y][x]=true}};
+ for(let i=0;i<size;i++){set(6,i,i%2===0);set(i,6,i%2===0)}
+ for(const [cx,cy] of [[3,3],[size-4,3],[3,size-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy));set(cx+dx,cy+dy,d!==2&&d!==4)}
+ if(ver>1){const c=size-7;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(c+dx,c+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}
+ const format=mask=>{let rem=mask;for(let i=0;i<10;i++)rem=rem<<1^(rem>>>9)*0x537;const b=(mask<<10|rem)^0x5412,bit=i=>b>>>i&1;   // error level M is 00
+  for(let i=0;i<=5;i++)set(8,i,bit(i));set(8,7,bit(6));set(8,8,bit(7));set(7,8,bit(8));for(let i=9;i<15;i++)set(14-i,8,bit(i));
+  for(let i=0;i<8;i++)set(size-1-i,8,bit(i));for(let i=8;i<15;i++)set(8,size-15+i,bit(i));set(8,size-8,1)};
+ format(0);
+ // the data, zig-zagging up and down in pairs of columns from the right
+ for(let right=size-1,i=0;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<size;vert++)for(let j=0;j<2;j++){const x=right-j,y=(right+1&2)===0?size-1-vert:vert;if(!F[y][x]&&i<all.length*8){M[y][x]=all[i>>>3]>>>(7-(i&7))&1;i++}}}
+ // try the eight masks and keep the one with the fewest runs and blocks
+ const MASK=[(x,y)=>(x+y)%2,(x,y)=>y%2,(x,y)=>x%3,(x,y)=>(x+y)%3,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2,(x,y)=>x*y%2+x*y%3,(x,y)=>(x*y%2+x*y%3)%2,(x,y)=>((x+y)%2+x*y%3)%2];
+ const flip=k=>{for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&MASK[k](x,y)===0)M[y][x]^=1};
+ const penalty=()=>{let p=0,dark=0;for(let y=0;y<size;y++){let rx=1,ry=1;for(let x=0;x<size;x++){dark+=M[y][x];if(x){rx=M[y][x]===M[y][x-1]?rx+1:1;if(rx===5)p+=3;else if(rx>5)p++;ry=M[x][y]===M[x-1][y]?ry+1:1;if(ry===5)p+=3;else if(ry>5)p++}
+   if(x&&y&&M[y][x]===M[y][x-1]&&M[y][x]===M[y-1][x]&&M[y][x]===M[y-1][x-1])p+=3}}return p+Math.floor(Math.abs(dark*20/(size*size)-10))*10};
+ let best=0,low=Infinity;for(let k=0;k<8;k++){flip(k);format(k);const p=penalty();if(p<low){low=p;best=k}flip(k)}flip(best);format(best);
+ return M}
+function qrSvg(text,label){const m=qrMatrix(text);if(!m)return '';const n=m.length;let d='';m.forEach((row,y)=>row.forEach((v,x)=>{if(v)d+=`M${x+4} ${y+4}h1v1h-1z`}));
+ return `<svg class="g-qr" viewBox="0 0 ${n+8} ${n+8}" role="img" aria-label="${label}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}"/></svg>`}
+// ---------------------------------------------------------------- scenes: what each special did, shown one at a time. They only replay what the game has already decided.
+const ASK={thief:'choose who to steal from',hug:'choose who gets 1,000 points',swap:'choose who to swap scores with',scrooge:'choose whose points to wipe out'};
+const nice=k=>IT[k][1].toLowerCase().replace(/(^|\s)\w/g,c=>c.toUpperCase());
+const names=a=>a.length<2?a.join(''):a.length>3?a.slice(0,2).join(', ')+' and '+(a.length-2)+' others':a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+function sentence(e){const a=e.actor.name,t=e.target&&e.target.name,am=f(e.amount),auto=e.auto?' (time ran out, so the computer chose)':'',r=e.outcome==='reflected';
+ if(e.outcome==='nobody')return `${a} had nobody to choose`;
+ if(e.outcome==='blocked')return `${t}'s Warm Jumper blocked ${a}'s ${({thief:'steal',scrooge:'Scrooge',swap:'swap',hug:'hug'})[e.kind]}`+auto;
+ switch(e.kind){
+  case 'thief':return (r?`${t}'s Ice sent it back: ${t} takes ${am} from ${a}`:`${a} steals ${am} from ${t}`)+auto;
+  case 'scrooge':return (r?`${t}'s Ice sent it back: ${a} loses ${am}`:`${a} wipes out ${t}'s ${am}`)+auto;
+  case 'swap':return `${a} and ${t} swap scores`+(r?`. ${t}'s Ice is used up`:'')+auto;
+  case 'hug':return `${a} gives ${t} 1,000 points`+auto;
+  case 'doves':return `${a}'s score doubles to ${f(((e.after||{})[e.actor.id]||{}).score||0)}`;
+  case 'bomb':return `${a}'s Chocolate Bomb wipes out ${am}`;
+  case 'bank':return `${a} banks ${am}`;
+  case 'jumper':return `${a} finds a Warm Jumper: safe from the next attack`;
+  case 'ice':return `${a} finds Ice: the next attack bounces back`;
+  case 'turkey':return e.outcome==='taken'?`${a} found the turkey too, but someone is already choosing`:`${a} chooses the next square`}
+ return ''}
+function sceneHtml(e){const A=e.actor.id,T=e.target&&e.target.id,b=e.before||{},a=e.after||{},[ic,nm]=IT[e.kind],r=e.outcome==='reflected',bl=e.outcome==='blocked';
+ const num=(id,key)=>[(b[id]||{})[key]||0,(a[id]||b[id]||{})[key]||0];
+ const card=(side,name,lab,[from,to])=>{const d=to-from;return `<div class="sc-p sc-${side} ${d>0?'gain':d<0?'lose':''}"><b class="sc-name">${name}</b><span class="sc-lab">${lab}</span><span class="sc-num" data-from="${from}" data-to="${to}">${f(from)}</span><span class="sc-delta">${d?(d>0?'+':'−')+f(Math.abs(d)):'no change'}</span>${d?`<span class="sc-was">was ${f(from)}</span>`:''}</div>`};
+ let right='',chips=[];
+ if(T){right=card('t',esc(e.target.name),'Running total',num(T,'score'));
+  if(!bl){if(e.kind==='hug')chips=[['lr','1,000']];else if(e.kind==='thief'&&e.amount)chips=[[r?'lr':'rl',f(e.amount)]];else if(e.kind==='swap')chips=[['lr',f(num(A,'score')[0])],['rl',f(num(T,'score')[0])]]}}
+ else if(e.kind==='bank'){right=card('t','🐷 Bank','Safe until the end',num(A,'bank'));if(e.amount)chips=[['lr',f(e.amount)]]}
+ const left=e.kind==='jumper'||e.kind==='ice'?`<div class="sc-p sc-a"><b class="sc-name">${esc(e.actor.name)}</b><span class="sc-lab">${e.kind==='jumper'?'is shielded from the next attack':'will send the next attack back'}</span></div>`:card('a',esc(e.actor.name),'Running total',num(A,'score'));
+ return `<div class="sc k-${e.kind} o-${e.outcome}${right?'':' sc-solo'}"><div class="sc-row">${left}
+  <div class="sc-mid"><span class="sc-ic" aria-hidden="true">${ic}</span><span class="sc-kind">${nm}</span>${right?`<div class="sc-track"><i class="sc-arrow"></i>${chips.map(([d,t])=>`<span class="sc-chip go-${d}">${t}</span>`).join('')}${bl||r?`<span class="sc-guard" aria-hidden="true">${bl?'🧶':'🧊'}</span>`:''}</div>`:''}${e.kind==='doves'?'<span class="sc-x2">× 2</span>':''}${bl?'<span class="sc-stamp">Blocked</span>':r?'<span class="sc-stamp">Sent back</span>':''}</div>${right}</div>
+  <p class="sc-line">${esc(sentence(e))}</p></div>`}
+function countTo(el,from,to,ms=900){if(!el)return;if(calm()||from===to){el.textContent=f(to);return}const t0=performance.now();(function q(t){const k=Math.min(1,Math.max(0,(t-t0)/ms)),e=1-Math.pow(1-k,3);el.textContent=f(Math.round(from+(to-from)*e));if(k<1&&el.isConnected)requestAnimationFrame(q)})(t0)}
+function sceneTone(e){if(e.outcome==='blocked')return tone(420,.18,0,'square',.12);if(['thief','scrooge','bomb'].includes(e.kind)){tone(330,.16);tone(247,.3,.14);return}tone(659,.12);tone(880,.25,.12)}
+const ST={q:[],i:0,open:false,auto:true,timers:[],seen:0,primed:false,pupil:false};let REDRAW=null;
+const later=(fn,ms)=>ST.timers.push(setTimeout(fn,ms)),stClear=()=>{ST.timers.forEach(clearTimeout);ST.timers=[]};
+function playScene(root,e,done){const say=()=>{const s=sentence(e);$('#live').textContent=s;speak(s)};
+ if(calm()){root.classList.add('s1','sr','s2','s3','still');root.querySelectorAll('.sc-num').forEach(n=>n.textContent=f(+n.dataset.to));say();sceneTone(e);return}      // still cards: nothing moves, Next changes the card
+ const r=e.outcome==='reflected',solo=root.classList.contains('sc-solo'),t1=solo?450:750,t2=t1+(r?1500:e.outcome==='blocked'?900:750),t3=t2+1250;
+ later(()=>root.classList.add('s1'),t1);                                                      // the special reaches for its target
+ if(r)later(()=>root.classList.add('sr'),t1+750);                                             // the ice turns it round
+ later(()=>{root.classList.add('s2');root.querySelectorAll('.sc-num').forEach(n=>countTo(n,+n.dataset.from,+n.dataset.to,1000));sceneTone(e)},t2);   // points move, totals count
+ later(()=>{root.classList.add('s3');say();done()},t3)}
+const busy=()=>ST.open||ST.q.length>0||$('#ov').classList.contains('show');
+function stReset(pupil){stClear();Object.assign(ST,{q:[],i:0,open:false,auto:true,seen:0,primed:false,pupil});const s=$('#stage');s.classList.remove('show');s.classList.toggle('st-pupil',pupil);LB.shown=LB.start=null;PSH.shown=PSH.drawn=null}
+function stageFeed(evs){evs=evs||[];const top=evs.reduce((a,e)=>Math.max(a,e.id),0);
+ if(!ST.primed){ST.primed=true;ST.seen=top;return}                                             // after a reload nothing replays by itself: the list is there to click
+ const fresh=evs.filter(e=>e.id>ST.seen&&e.kind!=='turkey');ST.seen=Math.max(ST.seen,top);if(fresh.length){ST.q.push(...fresh);pump()}}
+function pump(){if(ST.open||!ST.q.length||$('#ov').classList.contains('show')||(ST.pupil&&$('#md').classList.contains('show')))return;ST.open=true;ST.i=0;ST.auto=true;$('#stage').classList.add('show');stShow();if(!ST.pupil)$('#stNext').focus()}
+function stShow(){stClear();const e=ST.q[ST.i];if(!e)return stClose();
+ try{$('#stKick').textContent=`Square ${e.n} · ${e.ref}`+(ST.q.length>1?` · action ${ST.i+1} of ${ST.q.length}`:'');$('#stScene').innerHTML=sceneHtml(e);
+  $('#stBack').disabled=ST.i===0;$('#stNext').textContent=ST.pupil?'OK':ST.i<ST.q.length-1?'Next →':'Done';
+  playScene($('#stScene .sc'),e,()=>{if(ST.auto)later(stNext,ST.pupil?2400:2000)})}catch(err){stClose()}}                     // a scene that fails never stops the game
+function stNext(){ST.auto=true;ST.i++;if(ST.i>=ST.q.length)stClose();else stShow()}
+function stBack(){ST.auto=false;ST.i=Math.max(0,ST.i-1);stShow()}
+function stReplay(){ST.auto=false;stShow()}
+function stOne(e){if(ST.open||!e)return;ST.q=[e];ST.i=0;ST.open=true;ST.auto=false;$('#stage').classList.add('show');stShow();$('#stNext').focus()}
+function stClose(){stClear();const was=ST.open;ST.open=false;ST.q=[];ST.i=0;$('#stage').classList.remove('show');try{speechSynthesis.cancel()}catch(e){}if(REDRAW)REDRAW();if(was&&!ST.pupil){const c=$('#call');c&&!c.disabled&&c.focus()}}
+$('#stNext').onclick=stNext;$('#stBack').onclick=stBack;$('#stRe').onclick=stReplay;$('#stSkip').onclick=stClose;
+document.addEventListener('keydown',e=>{if(!ST.open||e.altKey||e.ctrlKey||e.metaKey)return;const onBtn=e.target&&e.target.tagName==='BUTTON';
+ if(e.key==='Escape'){e.preventDefault();stClose()}else if(e.key==='ArrowRight'||((e.key===' '||e.key==='Enter')&&!onBtn)){e.preventDefault();stNext()}else if(e.key==='ArrowLeft'&&!ST.pupil){e.preventDefault();stBack()}});
+const LB={shown:null,start:null},PSH={shown:null,drawn:null};
 // ---------------------------------------------------------------- first screen: teacher or student, then the set-up for each
 const NOTES=`<p>It needs the internet. A free public connection service (PeerJS) is used only to help the devices find each other. Students' first names go only between their devices and the teacher's computer: this site stores nothing.</p>`;
-function home(err,role){playing(false);unmodal();
+function home(err,role){playing(false);unmodal();REDRAW=null;stReset(false);
  const qc=(new URLSearchParams(location.search).get('code')||'').replace(/\D/g,'').slice(0,6),mine=store.get('xl-host');
  role=role||(err||qc?'student':'choose');
  const back=who=>`<p class="g-where"><span class="g-kick">${who}</span><button class="g-link" id="chg">Change</button></p>`;
@@ -212,8 +329,8 @@ function newHost(){const code=String(100000+(crypto.getRandomValues(new Uint32Ar
 // ---------------------------------------------------------------- TEACHER
 let H=null,pickMode=false,lastSeen=null,anim=false;
 let GAME=null;
-function hostGame(d,fresh){playing(true);$('#app').innerHTML='<div class="g-sheet">Starting the game… (your computer runs the game: keep this page open)</div>';
- const onView=m=>{if(m.t==='error'){toast(m.msg);return}if(m.t!=='host')return;const prev=H;H=m;if(prev&&m.last&&m.last!==prev.last)announce(m);drawHost();if(m.phase==='end'&&prev&&prev.phase!=='end'){confetti();tone(523,.2);tone(659,.2,.2);tone(784,.4,.4)}};
+function hostGame(d,fresh){playing(true);stReset(false);REDRAW=()=>H&&drawHost();$('#app').innerHTML='<div class="g-sheet">Starting the game… (your computer runs the game: keep this page open)</div>';
+ const onView=m=>{if(m.t==='error'){toast(m.msg);return}if(m.t!=='host')return;const prev=H;H=m;if(prev&&m.last&&m.last!==prev.last)announce(m);stageFeed(m.events);drawHost();if(m.phase==='end'&&prev&&prev.phase!=='end'){confetti();tone(523,.2);tone(659,.2,.2);tone(784,.4,.4)}};
  if(!GAME||GAME.g.code!==d.code)GAME=new Game(d.code,onView);
  send=o=>GAME.onMsg(null,{role:'host_local'},o);
  const open=()=>{try{peer&&peer.destroy()}catch(e){}peer=new Peer(PID(d.code),PEER_OPT);
@@ -224,43 +341,64 @@ function hostGame(d,fresh){playing(true);$('#app').innerHTML='<div class="g-shee
    if(['network','server-error','socket-error','socket-closed'].includes(e.type)){connState(false);setTimeout(open,Math.min(8000,1000*++retry))}})};
  open();GAME.pushHost()}
 function toast(t){$('#live').textContent=t;const e=$('#herr');if(e){e.textContent=t;setTimeout(()=>e.textContent='',4000)}}
-function announce(m){const n=m.called.length;speak(m.last[0]+'. '+m.last.slice(1));tone(784,.12);tone(1046,.25,.12);overlay(`Square ${n} of 49${m.chosen.includes(m.last)?' · chosen':''}`,m.last,'',3500)}
+function announce(m){const n=m.called.length;LB.start=Object.fromEntries((LB.shown||[]).map((p,i)=>[p.id,i]));speak(m.last[0]+'. '+m.last.slice(1));tone(784,.12);tone(1046,.25,.12);overlay(`Square ${n} of 49${m.chosen.includes(m.last)?' · chosen':''}`,m.last,'',3500)}
+function lbHtml(b,cap){return `<ol class="g-lb${b.length>12&&cap>12?' g-lb-2':''}">${b.slice(0,cap).map((p,i)=>{const was=LB.start?LB.start[p.id]:undefined,mv=was===undefined?0:was-i;
+ return `<li data-id="${p.id}" data-t="${p.total}"><span class="g-rk">${['🥇','🥈','🥉'][i]||i+1}</span><span class="g-nm">${esc(p.name)}${p.jumper===1?' 🧶':''}${p.ice===1?' 🧊':''}</span><span class="g-mv ${mv>0?'up':mv<0?'down':''}">${mv?`<span aria-hidden="true">${mv>0?'▲':'▼'}${Math.abs(mv)}</span><span class="g-sr">${mv>0?'up':'down'} ${Math.abs(mv)}</span>`:''}</span><span class="g-sc"><span class="g-tot">${f(p.total)}</span><span class="g-bk">🐷 ${f(p.bank)}</span></span></li>`}).join('')}</ol>`}
 function drawHost(){const m=H,joinUrl=linkFor(m.code);
- if(m.phase==='lobby'){$('#app').innerHTML=`<div class="g-lobby"><section class="g-sheet g-red g-board-code">
+ if(m.phase==='lobby'){LB.shown=LB.start=null;const rdy=m.board.filter(p=>p.ready).length;$('#app').innerHTML=`<div class="g-lobby"><section class="g-sheet g-red g-board-code"><div class="g-code-main">
   <p class="g-goto">Go to <b>${esc(HERE)}</b>, choose <b>Student</b> and type the game code</p>
   <div class="g-bigcode" role="img" aria-label="Game code ${esc(m.code.split('').join(' '))}">${m.code.split('').map((d,i)=>`<span${i===3?' class="g-gap"':''}>${esc(d)}</span>`).join('')}</div>
-  <p class="g-share">Or share this link, for example in Google Classroom: <b class="g-url">${esc(joinUrl)}</b> <button class="g-btn g-btn-sm" id="cp">Copy link</button></p></section>
-  <section class="g-sheet"><h2>${m.board.length} student${m.board.length===1?'':'s'} joined <span class="g-count">${m.board.filter(p=>p.ready).length} grid${m.board.filter(p=>p.ready).length===1?'':'s'} ready</span></h2>
-  <div class="g-names">${m.board.map(p=>`<span class="g-name ${p.on?'':'off'}"><span class="g-name-n">${esc(p.name)}</span>${p.ready?'<span class="g-ok">ready</span>':'<span class="g-fill">filling…</span>'}<button class="g-x" data-k="${p.id}" title="Remove ${esc(p.name)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('')||'<span class="g-small">Waiting for students to join…</span>'}</div>
+  <p class="g-share">Or share this link, for example in Google Classroom: <b class="g-url">${esc(joinUrl)}</b> <button class="g-btn g-btn-sm" id="cp">Copy link</button></p></div>
+  ${(q=>q?`<div class="g-qrbox">${q}<span>or scan to join</span></div>`:'')(qrSvg(joinUrl,'QR code: the link to join this game'))}</section>
+  <section class="g-sheet g-roster"><h2>${m.board.length} student${m.board.length===1?'':'s'} joined <span class="g-count">${rdy} grid${rdy===1?'':'s'} ready</span></h2>
+  <div class="g-names">${m.board.map(p=>`<span class="g-name ${p.on?'':'off'} ${p.ready?'rdy':''}"><span class="g-name-n">${esc(p.name)}</span>${p.ready?'<span class="g-ok">ready</span>':'<span class="g-fill">filling…</span>'}<button class="g-x" data-k="${p.id}" title="Remove ${esc(p.name)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('')||'<span class="g-small">Waiting for students to join…</span>'}</div>
   <div class="g-ctrl"><button class="g-btn g-btn-red g-btn-big" id="start" ${m.board.length?'':'disabled'}>Start the game</button></div>
   <p class="g-small g-centre">Students who haven't finished their grid get a random one when you start. Late joiners get a random grid with every square called so far.</p><div class="g-err g-centre" id="herr" role="alert"></div></section></div>`;
   $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(joinUrl);$('#cp').textContent='Copied'}catch(e){prompt('Copy:',joinUrl)}};$('#start').onclick=()=>send({t:'start'});$$('.g-x').forEach(b=>b.onclick=()=>send({t:'kick',pid:b.dataset.k}));return}
- const left=REFS.filter(r=>!m.called.includes(r)),waiting=m.pending.length||m.chooser;
- $('#app').innerHTML=`<div class="g-host"><section class="g-sheet g-h-grid"><div class="g-grid" id="tg"><span class="g-lab g-corner"></span>${[...COLS].map(c=>`<span class="g-lab">${c}</span>`).join('')}${ROWS.map(r=>`<span class="g-lab">${r}</span>`+[...COLS].map(c=>{const ref=c+r,i=m.called.indexOf(ref);return `<button class="g-cell ${i>=0?'done':''} ${ref===m.last?'last':''}" data-r="${ref}" ${i>=0?'disabled':''}>${ref}${i>=0?`<span class="o">${i+1}</span>`:''}</button>`}).join('')).join('')}</div>
-  <p class="g-foot"><span>Game code <b>${esc(spaced(m.code))}</b></span><span>${m.called.length} of 49 called</span><span>${esc(HERE)}</span></p></section>
-  <section class="g-sheet g-red g-now">${m.phase==='end'?endHtml(m.board):`<p class="g-kick">${m.last?'Last square':'Ready'}</p><div class="g-ref">${m.last||'–'}</div>
-  ${waiting?`<div class="g-wait">${m.chooser?`<div>🦃 <b>${esc(m.chooser)}</b> is choosing the next square on their device…</div>`:''}${m.pending.map(p=>`<div>⏳ ${esc(p.name)} is choosing who to ${({thief:'steal from',hug:'give 1000 to',swap:'swap with',scrooge:'wipe out'})[p.kind]} (<span data-u="${p.until}"></span>)</div>`).join('')}<button class="g-btn g-btn-sm" id="skip">Don't wait: choose for them</button></div>`:''}
-  <div class="g-ctrl"><button class="g-btn g-btn-red g-btn-big" id="call" ${left.length&&!waiting?'':'disabled'}>Call next square</button><button class="g-btn g-btn-line-red g-btn-big" id="pick" aria-pressed="${pickMode}" ${left.length&&!waiting?'':'disabled'}>I'll choose</button></div>
-  <div class="g-err" id="herr" role="alert"></div><button class="g-link" id="endg">End game now</button>`}</section>
-  <section class="g-sheet g-h-board"><h2 class="g-h3">Leaderboard <span class="g-count">running total + bank</span></h2><ol class="g-lb">${m.board.slice(0,12).map((p,i)=>`<li><span class="g-rk">${['🥇','🥈','🥉'][i]||i+1}</span><span class="g-nm">${esc(p.name)}${p.jumper===1?' 🧶':''}${p.ice===1?' 🧊':''}</span><span class="g-sc">${f(p.total)}<span class="g-bk">🐷 ${f(p.bank)}</span></span></li>`).join('')}</ol>${m.board.length>12?`<p class="g-small">+ ${m.board.length-12} more</p>`:''}</section>
-  <section class="g-sheet g-h-feed"><h2 class="g-h3">What's happening</h2><div class="g-feed">${m.feed.slice().reverse().map(e=>`<div class="k-${e.kind}">${esc(e.txt)}</div>`).join('')}</div></section></div>`;
+ const left=REFS.filter(r=>!m.called.includes(r)),waiting=m.pending.length||m.chooser,end=m.phase==='end',hold=!end&&busy();
+ if(!LB.shown||!hold)LB.shown=m.board;                                                            // the table keeps its old order until the scenes have been shown
+ const old=new Map($$('.g-lb li').map(li=>[li.dataset.id,[li.getBoundingClientRect().top,+li.dataset.t]]));
+ const n=m.called.length,rd=(m.rounds||[]).find(r=>r.n===n),evs=m.events||[],queued=new Set(ST.q.map(e=>e.id));
+ const money=rd?Object.entries(rd.money).sort((a,b)=>a[0]-b[0]).map(([v,c],i)=>`${c} ${i?'':c===1?'student ':'students '}scored ${f(v)}`).join(' · '):'';
+ const INST=['bomb','doves','bank','jumper','ice','turkey'],cur=evs.filter(e=>e.n===n),inst=cur.filter(e=>INST.includes(e.kind)&&!(e.kind==='turkey'&&e.outcome==='done')),dec=cur.filter(e=>!INST.includes(e.kind)),earlier=evs.filter(e=>e.n<n&&e.kind!=='turkey').reverse();
+ const row=e=>e.kind==='turkey'?`<li class="g-act is-done"><span class="g-act-e" aria-hidden="true">🦃</span><span class="g-act-t">${esc(sentence(e))}</span></li>`:
+  `<li><button class="g-act ${queued.has(e.id)?'is-q':'is-done'}" data-ev="${e.id}"><span class="g-act-e" aria-hidden="true">${IT[e.kind][0]}</span><span class="g-act-t">${queued.has(e.id)?`<b>${esc(e.actor.name)}</b> · ${nice(e.kind)}`:esc(sentence(e))}</span><span class="g-act-r">${queued.has(e.id)?'about to show':'Replay'}</span></button></li>`;
+ const choosing=(m.chooser?`<li class="g-act is-ch"><span class="g-act-e" aria-hidden="true">🦃</span><span class="g-act-t"><b>${esc(m.chooser)}</b> choose the next square <small>on your own device</small></span></li>`:'')+
+  m.pending.map(p=>`<li class="g-act is-ch"><span class="g-act-e" aria-hidden="true">${IT[p.kind][0]}</span><span class="g-act-t"><b>${esc(p.name)}</b> ${ASK[p.kind]} <small>${nice(p.kind)}</small></span><span class="g-ring" data-u="${p.until}" data-secs="${p.secs||25}"></span></li>`).join('');
+ const callText=!left.length?'All 49 squares called':hold?'Showing what happened…':waiting?`Waiting for ${m.pending.length+(m.chooser?1:0)} to choose…`:'Call next square';
+ $('#app').innerHTML=`<div class="g-host${end?' g-ended':''}"><section class="g-sheet g-h-grid"><div class="g-grid" id="tg"><span class="g-lab g-corner"></span>${[...COLS].map(c=>`<span class="g-lab">${c}</span>`).join('')}${ROWS.map(r=>`<span class="g-lab">${r}</span>`+[...COLS].map(c=>{const ref=c+r,i=m.called.indexOf(ref);return `<button class="g-cell ${i>=0?'done':''} ${ref===m.last?'last':''}" data-r="${ref}" ${i>=0?'disabled':''}>${ref}${i>=0?`<span class="o">${i+1}</span>`:''}</button>`}).join('')).join('')}</div>
+  <p class="g-foot"><span>Game code <b>${esc(spaced(m.code))}</b></span><span>${n} of 49 called</span><span>${esc(HERE)}</span></p></section>
+  <section class="g-sheet g-red g-now${choosing||inst.length||dec.length?' has-acts':''}">${end?endHtml(m.board):`<div class="g-nowtop"><p class="g-kick">${m.last?`Square ${n} of 49`:'Ready to start'}</p><div class="g-ref">${m.last||'–'}</div>${money?`<p class="g-money">${money}</p>`:m.last?'':'<p class="g-money">Call the first square when everyone is looking.</p>'}</div>
+  <div class="g-ctrl"><button class="g-btn g-btn-red g-btn-big" id="call" ${left.length&&!waiting&&!hold?'':'disabled'}>${callText}</button><button class="g-btn g-btn-line-red g-btn-big" id="pick" aria-pressed="${pickMode}" ${left.length&&!waiting&&!hold?'':'disabled'}>I'll choose</button></div><div class="g-err" id="herr" role="alert"></div>
+  <div class="g-acts">${choosing?`<h3 class="g-acth">Needs to choose</h3><ul class="g-actl">${choosing}</ul><button class="g-btn g-btn-sm" id="skip">Don't wait: choose for them</button>`:''}
+   ${inst.length?`<h3 class="g-acth">Happens straight away</h3><ul class="g-actl">${inst.map(row).join('')}</ul>`:''}${dec.length?`<h3 class="g-acth">Decided</h3><ul class="g-actl">${dec.map(row).join('')}</ul>`:''}
+   ${m.last&&!choosing&&!cur.length?'<p class="g-none">No specials on this square.</p>':''}
+   ${earlier.length?`<h3 class="g-acth g-acth-old">The two squares before</h3><ul class="g-actl g-actl-old">${earlier.map(row).join('')}</ul>`:''}</div>
+  <button class="g-link" id="endg">End game now</button>`}</section>
+  <section class="g-sheet g-h-board"><h2 class="g-h3">${end?'Final table':'Leaderboard'} <span class="g-count">running total + bank</span></h2>${lbHtml(end?m.board:LB.shown,end?60:12)}${!end&&LB.shown.length>12?`<p class="g-small">+ ${LB.shown.length-12} more</p>`:''}</section>
+  <section class="g-sheet g-h-feed"><h2 class="g-h3">Game log</h2><div class="g-feed">${m.feed.slice().reverse().map(e=>`<div class="k-${e.kind}">${esc(e.txt)}</div>`).join('')}</div></section></div>`;
  tick();$('#call')&&($('#call').onclick=hostCall);$('#pick')&&($('#pick').onclick=()=>{pickMode=!pickMode;drawHost()});$('#skip')&&($('#skip').onclick=()=>send({t:'skipwait'}));
  $('#endg')&&($('#endg').onclick=()=>{if(confirm('End the game now and show the winners?'))send({t:'end'})});
- if(pickMode)$$('#tg .g-cell:not(.done)').forEach(b=>b.classList.add('pick'));$$('#tg .g-cell').forEach(b=>b.onclick=()=>{if(!pickMode)return;pickMode=false;send({t:'call',ref:b.dataset.r})})}
-function hostCall(){if(anim)return;const left=$$('#tg .g-cell:not(.done)');if(calm()||!left.length){send({t:'call'});return}anim=true;let n=0,prev;(function hop(){if(prev)prev.classList.remove('flash');if(n>=12){anim=false;send({t:'call'});return}prev=left[Math.random()*left.length|0];prev.classList.add('flash');tone(500+n*30,.05,0,'square',.1);n++;setTimeout(hop,40+n*9)})()}
-function tick(){$$('[data-u]').forEach(s=>s.textContent=Math.max(0,Math.ceil((+s.dataset.u-Date.now())/1000))+'s')}setInterval(tick,1000);
+ $('#again')&&($('#again').onclick=()=>{if(confirm('Start again with the same class? Scores go back to zero and everyone fills a new grid.')){stReset(false);ST.primed=true;send({t:'again'})}});
+ $$('.g-act[data-ev]').forEach(b=>b.onclick=()=>stOne(evs.find(e=>e.id===+b.dataset.ev)));
+ if(pickMode)$$('#tg .g-cell:not(.done)').forEach(b=>b.classList.add('pick'));$$('#tg .g-cell').forEach(b=>b.onclick=()=>{if(!pickMode||busy())return;pickMode=false;send({t:'call',ref:b.dataset.r})});
+ if(old.size)$$('.g-lb li').forEach(li=>{const o=old.get(li.dataset.id);if(!o)return;const dy=o[0]-li.getBoundingClientRect().top;         // rows slide to their new places, totals count
+  if(dy&&!calm()){li.style.transition='none';li.style.transform=`translateY(${dy}px)`;li.getBoundingClientRect();li.style.transition='transform .8s cubic-bezier(.2,.7,.2,1)';li.style.transform=''}
+  if(o[1]!==+li.dataset.t)countTo(li.querySelector('.g-tot'),o[1],+li.dataset.t,800)})}
+function hostCall(){if(anim||busy())return;const left=$$('#tg .g-cell:not(.done)');if(calm()||!left.length){send({t:'call'});return}anim=true;let n=0,prev;(function hop(){if(prev)prev.classList.remove('flash');if(n>=12){anim=false;send({t:'call'});return}prev=left[Math.random()*left.length|0];prev.classList.add('flash');tone(500+n*30,.05,0,'square',.1);n++;setTimeout(hop,40+n*9)})()}
+function tick(){$$('[data-u]').forEach(s=>{const left=Math.max(0,(+s.dataset.u-Date.now())/1000),bare=s.classList.contains('g-ring')||s.classList.contains('g-md-secs');s.textContent=Math.ceil(left)+(bare?'':'s');if(s.dataset.secs)s.style.setProperty('--p',Math.min(1,left/+s.dataset.secs).toFixed(3))})}setInterval(tick,1000);
 // the podium is a small bar chart: second, first, third
 function podium(b,key){return `<div class="g-podium">${[1,0,2].map(i=>b[i]?`<div class="p${i+1}"><span class="g-pn">${esc(b[i].name)}</span><span class="g-pt">${f(b[i][key])}</span><i>${['🥇','🥈','🥉'][i]}</i></div>`:'').join('')}</div>`}
-function endHtml(b){return `<p class="g-kick">Final scores</p><h2 class="g-over">Game over!</h2>${podium(b,'total')}`}
+function endHtml(b){return `<p class="g-kick">Final scores</p><h2 class="g-over">${b[0]?esc(b[0].name)+' wins!':'Game over!'}</h2>${podium(b,'total')}<div class="g-ctrl"><button class="g-btn g-btn-big" id="again">Play again with the same class</button></div><p class="g-small g-centre">Same students, new grids, scores back to zero. Nobody needs to join again.</p>`}
 // ---------------------------------------------------------------- STUDENT
 let ME=null,code=null,sel=null,draft={},seenNews=0;
 function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim();if(c.length!==6){$('#jerr').textContent='The game code has 6 digits.';return}if(n.length<2){$('#jerr').textContent='Type your first name.';return}
- code=c;try{history.replaceState(null,'','?code='+c+(PS?'&ps='+PS:''))}catch(e){}playing(true);$('#app').innerHTML='<div class="g-sheet">Joining…</div>';
+ code=c;try{history.replaceState(null,'','?code='+c+(PS?'&ps='+PS:''))}catch(e){}playing(true);stReset(true);ME=null;REDRAW=()=>ME&&drawPupil();$('#app').innerHTML='<div class="g-sheet">Joining…</div>';
  const handler=m=>{
   if(m.t==='error'){if(!ME){stop();home(m.msg)}else{$('#live').textContent=m.msg}return}
   if(m.t==='joined'){const all=store.get('xl-tok')||{};all[c]=m.token;store.set('xl-tok',all);return}
   if(m.t==='gone'){stop();const all=store.get('xl-tok')||{};delete all[c];store.set('xl-tok',all);home('You were removed from the game. Join again with your real first name.');return}
-  if(m.t==='me'){const prev=ME;ME=m;if(prev&&m.last&&m.last!==prev.last)pupilAnnounce(m);if(prev&&m.news.length>prev.news.length&&!(m.last!==prev.last))newsPop(m);drawPupil();if(m.phase==='end'&&prev&&prev.phase!=='end')confetti()}};
+  if(m.t==='me'){const prev=ME;ME=m;if(prev&&m.last&&m.last!==prev.last)pupilAnnounce(m);if(prev&&prev.phase==='end'&&m.phase==='lobby'){draft={};sel=null;stReset(true);ST.primed=true}stageFeed(m.events);drawPupil();if(m.phase==='end'&&prev&&prev.phase!=='end')confetti()}};
  let conn=null,stopped=false,tries=0;const stop=()=>{stopped=true;try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}};
  const hello=()=>{const t=(store.get('xl-tok')||{})[c];return t?{t:'join',token:t}:{t:'join',name:n}};
  const dial=()=>{if(stopped)return;conn=peer.connect(PID(c),{reliable:true});send=o=>{try{conn&&conn.open&&conn.send(o)}catch(e){}};
@@ -271,7 +409,6 @@ function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim()
   else if(['network','server-error','socket-error','socket-closed'].includes(e.type)&&!ME){stop();home('Could not connect. Check the internet connection and try again.')}})}
 const face=id=>id[0]==='m'?`<span class="v">${id.slice(1)}</span>`:`<span class="e">${IT[id][0]}</span>`;
 function pupilAnnounce(m){const it=m.grid&&m.grid[m.last];const msg=it?(it[0]==='m'?`+${f(it.slice(1))} points`:`${IT[it][0]} ${IT[it][1]}`):'';tone(it&&it[0]==='m'?880:600,.15);overlay('Square called',m.last,msg,m.action||m.choosing?1800:2600)}
-function newsPop(m){const t=m.news[m.news.length-1];if(/took your|wiped out your|reflected it back at you|blocked|gave you|swapped scores with you/.test(t)){tone(300,.2);overlay('',t.split(' ')[0],t.slice(t.indexOf(' ')+1),3500)}}
 function remaining(){const used={};Object.values(draft).forEach(id=>used[id]=(used[id]||0)+1);return ITEMS.map(it=>({...it,left:it.n-(used[it.id]||0)}))}
 const nameOf=id=>id[0]==='m'?id.slice(1)+' points':IT[id][1];
 function drawPupil(){const m=ME;
@@ -285,19 +422,24 @@ function drawPupil(){const m=ME;
   $('#rnd').onclick=()=>{const pool=[];remaining().forEach(it=>{for(let i=0;i<it.left;i++)pool.push(it.id)});for(let i=pool.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[pool[i],pool[j]]=[pool[j],pool[i]]}REFS.filter(r=>!draft[r]).forEach((r,i)=>draft[r]=pool[i]);drawPupil()};
   $('#rdy').onclick=()=>send({t:'grid',grid:draft});return}
  if(m.phase==='lobby'){$('#app').innerHTML=`<div class="g-narrow g-ready"><section class="g-sheet g-green g-centre"><p class="g-kick">Grid ready</p><h2>Ready, ${esc(m.name)}!</h2><p>Look at the board: the game starts soon.</p><div class="g-ctrl"><button class="g-btn" id="edit">Change my grid</button></div></section><section class="g-sheet">${gridHtml(m.grid,[],null,false)}</section></div>`;$('#edit').onclick=()=>{draft={...m.grid};send({t:'unready'})};return}
+ const hold=m.phase!=='end'&&busy(),real={score:m.score,bank:m.bank};if(!PSH.shown||!hold)PSH.shown=real;const d=PSH.shown,was=PSH.drawn||d;   // totals wait for the scene, then count to their new value
+ const wait=m.phase==='play'&&!m.action&&!m.choosing&&m.waiting&&m.waiting.length?`<div class="g-waitline" role="status"><i aria-hidden="true"></i>Waiting for ${esc(names(m.waiting))} to choose…</div>`:'';
  $('#app').innerHTML=`<div class="g-me">${m.phase==='end'?`<section class="g-sheet g-red g-m-end"><p class="g-kick">Final scores</p><h2 class="g-over">Game over!</h2><p class="g-came">You came <b>${m.rank}${['th','st','nd','rd'][(m.rank%100>10&&m.rank%100<14)?0:Math.min(m.rank%10,4)%4]||'th'}</b> of ${m.of} with <b>${f(m.score+m.bank)}</b>.</p>${podium(m.top,'total')}</section>`:''}
- <div class="g-score"><div><span>Running total</span><b>${f(m.score)}</b></div><div><span>🐷 Bank</span><b>${f(m.bank)}</b></div><div><span>Position</span><b>${m.rank}<small>/${m.of}</small></b></div></div>
- <section class="g-sheet g-m-grid">${m.choosing?'<div class="g-wait">🦃 <b>Carve the Turkey!</b> Tap the square you want the teacher to call next.</div>':''}${gridHtml(m.grid,m.crossed,m.last,false,m.choosing)}</section>
+ <div class="g-score"><div><span>Running total</span><b id="mySc">${f(was.score)}</b></div><div><span>🐷 Bank</span><b id="myBk">${f(was.bank)}</b></div><div><span>Position</span><b>${m.rank}<small>/${m.of}</small></b></div></div>
+ <section class="g-sheet g-m-grid">${m.choosing?'<div class="g-wait">🦃 <b>Carve the Turkey!</b> Tap the square you want the teacher to call next.</div>':''}${wait}${gridHtml(m.grid,m.crossed,m.last,false,m.choosing)}</section>
  <section class="g-sheet g-m-side"><div class="g-held"><div class="h ${m.jumper===1?'has':''} ${m.jumper===2?'used':''}">🧶 Warm Jumper<br><span class="g-small">${['not found','ready: blocks the next attack','used'][m.jumper]}</span></div><div class="h ${m.ice===1?'has':''} ${m.ice===2?'used':''}">🧊 Ice<br><span class="g-small">${['not found','ready: reflects the next attack','used'][m.ice]}</span></div></div>
  <div class="g-feed">${m.news.slice().reverse().map(t=>`<div>${esc(t)}</div>`).join('')||'<div class="g-small">Squares appear here as the teacher calls them. You don\'t need to tap anything.</div>'}</div></section></div>`;
+ countTo($('#mySc'),was.score,d.score,800);countTo($('#myBk'),was.bank,d.bank,800);PSH.drawn=d;
  if(m.choosing)$$('#pg .g-cell:not(.crossed)').forEach(b=>{b.classList.add('pick');b.onclick=()=>send({t:'choose',ref:b.dataset.r})});
- if(m.action)actionModal(m.action);else unmodal()}
+ if(m.action&&m.phase==='play')actionModal(m.action);else unmodal();pump()}
 function gridHtml(grid,crossed,last,edit,choosing){return `<div class="g-grid g-pgrid" id="pg"><span class="g-lab g-corner"></span>${[...COLS].map(c=>`<span class="g-lab">${c}</span>`).join('')}${ROWS.map(r=>`<span class="g-lab">${r}</span>`+[...COLS].map(c=>{const ref=c+r,id=grid&&grid[ref],x=crossed.includes(ref);
  return `<button class="g-cell pc ${id?'is-'+id:''} ${x?'crossed':''} ${ref===last?'lastme':''}" data-r="${ref}" aria-label="${ref}${id?': '+(id[0]==='m'?id.slice(1)+' points':IT[id][1]):''}${x?', called':''}" ${!edit&&!choosing?'tabindex="-1"':''}>${id?face(id):''}</button>`}).join('')).join('')}</div>`}
 function keyHtml(){return `<p class="g-kick">What the specials do</p><ul class="g-key">${Object.values(IT).map(i=>`<li><span aria-hidden="true">${i[0]}</span> <b>${i[1]}</b> ${i[2]}</li>`).join('')}</ul>`}
-let actKey='';function actionModal(a){const k=a.kind+a.until;if(actKey===k&&$('#md').classList.contains('show'))return;actKey=k;const [ic,nm,does]=IT[a.kind];
- modal(`<div class="g-md-ic" aria-hidden="true">${ic}</div><h2 id="mdT">${nm}</h2><p><b>${does}.</b> Who?</p><div class="g-targets">${a.targets.map(t=>`<button data-t="${t.id}">${esc(t.name)}</button>`).join('')}</div><div class="g-timer"><i id="abar" style="width:100%"></i></div><p class="g-small">If time runs out, the computer chooses the player with the biggest running total.</p>`);
- $$('#mdBox [data-t]').forEach(b=>b.onclick=()=>{send({t:'act',target:b.dataset.t});unmodal()});const tot=a.until-Date.now();requestAnimationFrame(()=>{const bar=$('#abar');if(bar){bar.style.transition=`width ${Math.max(0,tot)/1000}s linear`;bar.style.width='0%'}})}
+let actKey='';function actionModal(a){const k=a.kind+a.until;if(actKey===k&&$('#md').classList.contains('show'))return;actKey=k;const [ic,nm]=IT[a.kind],tot=a.until-Date.now();
+ modal(`<p class="g-md-kick">Your turn, ${esc(ME.name)}</p><div class="g-md-head"><span class="g-md-ic" aria-hidden="true">${ic}</span><h2 id="mdT">${nm}</h2><span class="g-md-secs" data-u="${a.until}" title="Seconds left"></span></div>
+  <p class="g-md-ask">${ASK[a.kind][0].toUpperCase()+ASK[a.kind].slice(1)}</p><div class="g-targets">${a.targets.map(t=>`<button data-t="${t.id}">${esc(t.name)}</button>`).join('')}</div><div class="g-timer"><i id="abar" style="width:${Math.max(0,Math.min(100,tot/250)).toFixed(1)}%"></i></div><p class="g-small">If time runs out, the computer chooses the player with the biggest running total.</p>`);
+ tick();try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}
+ $$('#mdBox [data-t]').forEach(b=>b.onclick=()=>{send({t:'act',target:b.dataset.t});unmodal()});requestAnimationFrame(()=>{const bar=$('#abar');if(bar){bar.style.transition=`width ${Math.max(0,tot)/1000}s linear`;bar.style.width='0%'}})}
 // ---------------------------------------------------------------- start
 const P=new URLSearchParams(location.search);const savedTok=store.get('xl-tok')||{};
 if(P.get('code')&&savedTok[P.get('code')]){code=P.get('code');home('','student');$('#jn').value='(rejoining)';join()}else home();

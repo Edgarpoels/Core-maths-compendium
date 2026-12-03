@@ -107,6 +107,19 @@
 </footer>
 
 <div class="g-overlay" id="ov"><div><div id="ovTop" class="g-ov-msg"></div><div class="g-ov-ref" id="ovRef"></div><div id="ovMsg" class="g-ov-msg"></div><p class="g-ov-tap">Tap to carry on</p></div></div>
+<div class="g-stage" id="stage" role="dialog" aria-modal="true" aria-label="What the special squares did">
+  <div class="st-in">
+    <p class="st-kick" id="stKick"></p>
+    <div id="stScene"></div>
+    <div class="st-ctl">
+      <button id="stBack" class="st-b st-host">← Back</button>
+      <button id="stRe" class="st-b st-host">Replay</button>
+      <button id="stNext" class="st-b st-main">Next →</button>
+      <button id="stSkip" class="st-b st-host">Skip all</button>
+      <span class="st-keys st-host">Keys: → or Space next · ← back · Esc skip all</span>
+    </div>
+  </div>
+</div>
 <div class="g-modal" id="md"><div class="g-box" id="mdBox" role="dialog" aria-modal="true" aria-labelledby="mdT"></div></div>
 <div class="g-conn" id="conn" role="status">Reconnecting…</div>
 <div id="live" class="g-live" aria-live="polite"></div>
