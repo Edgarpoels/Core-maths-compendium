@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Christmas Grid Game: a live class game, no login — Core Maths Compendium</title>
+<link rel="stylesheet" href="style.css"/>
+<link rel="stylesheet" href="game.css"/>
+<meta name="description" content="A free live class game for the end of term. The teacher starts a game and shows a six-digit code; students join on their own devices, fill a 7 by 7 grid and try to keep their points. No account, no login.">
+</head>
+<body><nav>
+  <a href="index.html" class="brand">
+    <img src="images/logo-mark.png" alt="PCMC" class="brand-mark">
+    <span class="brand-text">Core Maths Compendium<span>AQA 1350 · Level 3</span></span>
+  </a>
+  <div class="nav-links">
+    <a href="index.html">Home</a>
+    <a href="index.html#papers">Exam Structure</a>
+    <a href="index.html#topics">Topics</a>
+    <a href="papers.html">Past Papers</a>
+    <a href="resources/index.html">Resources</a>
+    <a href="tracker.html">Tracker</a>
+    <a href="homework.html">Homework</a>
+    <a href="game.html" class="active">Game</a>
+    <a href="about.html">About</a>
+
+    <a href="contact.html">Contact</a>
+    <a href="forum.html">Q&amp;A</a>
+  </div>
+  <button class="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu" onclick="toggleMenu(this)">
+    <span></span><span></span><span></span>
+  </button>
+</nav>
+<div class="mobile-menu" id="mobile-menu">
+  <a href="index.html">Home</a>
+  <a href="index.html#papers">Exam Structure</a>
+  <a href="index.html#topics">Topics</a>
+  <a href="papers.html">Past Papers</a>
+  <a href="resources/index.html">Resources</a>
+  <a href="tracker.html">Tracker</a>
+  <a href="homework.html">Homework</a>
+  <a href="game.html">Game</a>
+  <a href="about.html">About</a>
+
+  <a href="contact.html">Contact</a>
+  <a href="forum.html">Q&amp;A</a>
+</div>
+<div class="mobile-tabbar"><a href="index.html">Home</a>
+    <a href="index.html#papers">Exam Structure</a>
+    <a href="index.html#topics">Topics</a>
+    <a href="papers.html">Past Papers</a>
+    <a href="resources/index.html">Resources</a>
+    <a href="tracker.html">Tracker</a>
+    <a href="homework.html">Homework</a>
+    <a href="game.html" class="active">Game</a>
+    <a href="about.html">About</a>
+    <a href="contact.html">Contact</a>
+    <a href="forum.html">Q&amp;A</a></div>
+
+<div class="container g-crumb">
+  <p class="crumb"><a href="index.html">Home</a> / Game</p>
+</div>
+
+<header class="hero g-hero">
+  <div class="container">
+    <p class="hero-eyebrow">Game · for the last lessons of term</p>
+    <h1>Christmas Grid Game</h1>
+    <p class="lede">A live game for the whole class. Everyone hides points and ten Christmas specials in a 7 × 7 grid,
+      the teacher calls the squares, and nobody's total is safe until the last one.</p>
+  </div>
+</header>
+
+<div class="g-bar">
+  <div class="g-bar-in">
+    <span class="g-title">
+      <svg class="g-tree" viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1 5 11h4l-6 8h5l-6 7h22l-6-7h5l-6-8h4z"/><rect x="11" y="26" width="4" height="4"/></svg>
+      <span class="g-title-t">Christmas Grid Game</span>
+    </span>
+    <span class="g-tools" role="group" aria-label="Game settings">
+      <button class="g-tog" id="tVoice" aria-pressed="false" title="Read each square aloud">Voice</button>
+      <button class="g-tog" id="tSound" aria-pressed="false" title="Play sounds">Sound</button>
+      <button class="g-tog" id="tFull" aria-pressed="false" title="Fill the whole screen">Full screen</button>
+    </span>
+  </div>
+</div>
+
+<main id="app" class="g-main"></main>
+<noscript><p class="g-main">This game needs JavaScript switched on.</p></noscript>
+
+<footer>
+  <div class="container">
+    <div class="footer-top">
+      <div class="fnote">
+        <strong style="color:#fff;font-family:'Fraunces',serif;">Core Maths Compendium</strong><br/>
+        A free resource hub for AQA Level 3 Mathematical Studies (1350).<br/>
+        Built for Winchmore School by Mr Pohl.
+      </div>
+      <div class="mono-tag">
+        Christmas Grid Game · Mr Pohl's Core Maths Compendium<br/>
+        No account · no login · nothing stored
+      </div>
+    </div>
+    <div class="footer-logo">
+      <img src="images/logo-full.png" alt="Mr Pohl's Core Maths Compendium logo" />
+    </div>
+  </div>
+</footer>
+
+<div class="g-overlay" id="ov"><div><div id="ovTop" class="g-ov-msg"></div><div class="g-ov-ref" id="ovRef"></div><div id="ovMsg" class="g-ov-msg"></div><p class="g-ov-tap">Tap to carry on</p></div></div>
+<div class="g-modal" id="md"><div class="g-box" id="mdBox" role="dialog" aria-modal="true" aria-labelledby="mdT"></div></div>
+<div class="g-conn" id="conn" role="status">Reconnecting…</div>
+<div id="live" class="g-live" aria-live="polite"></div>
+<canvas id="cf" class="g-confetti" aria-hidden="true"></canvas>
+<script src="app.js"></script>
+<script src="vendor-peerjs.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
