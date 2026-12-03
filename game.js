@@ -193,7 +193,23 @@ function overlay(top,ref,msg,ms=4000){$('#ovTop').textContent=top||'';$('#ovRef'
 function modal(html){$('#mdBox').innerHTML=html;$('#md').classList.add('show')}function unmodal(){$('#md').classList.remove('show')}
 // ---------------------------------------------------------------- peer-to-peer link (no server, no accounts)
 const QP=new URLSearchParams(location.search);const PS=QP.get('ps');   // ?ps=host:port only for testing with a private PeerJS server
-const PEER_OPT=PS?{host:PS.split(':')[0],port:+PS.split(':')[1]||9000,path:'/',secure:false,debug:0}:{debug:0};
+// Helpers that let two devices find a way to each other. PeerJS drops its own list when one is passed, so its defaults are repeated here,
+// with the same relays over TCP as well (many networks block UDP) and two more public STUN servers. The game's messages are encrypted end to end.
+const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
+ {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478','turn:eu-0.turn.peerjs.com:3478?transport=tcp','turn:us-0.turn.peerjs.com:3478?transport=tcp'],username:'peerjs',credential:'peerjsp'}];
+function peerOpt(){const o=PS?{host:PS.split(':')[0],port:+PS.split(':')[1]||9000,path:'/',secure:false,debug:0}:{debug:0,config:{iceServers:ICE,sdpSemantics:'unified-plan'}};
+ if(PS&&new URLSearchParams(location.search).get('ice')==='none')o.config={iceServers:[],iceTransportPolicy:'relay',sdpSemantics:'unified-plan'};return o}   // for testing with a private server only: a direct link that cannot be made
+// what the teacher's page knows about its own link, shown plainly in the lobby and on the board
+const HN={host:false,open:false,stuck:0,bg:0,hid:0,fold:false,reopen:null};
+const HOSTADVICE=`<ul><li>Keep this page open and in front on this computer.</li><li>Ask the student to switch from school Wi-Fi to mobile data, or the other way round.</li><li>If nobody on the school network can join, ask IT whether direct links between devices (WebRTC) are blocked.</li></ul>`;
+function netHtml(lobby){const now=Date.now(),out=[];
+ if(lobby)out.push(HN.open?'<p class="g-net ok">Ready for students to join ✓</p>':'<p class="g-net bad" role="status">Not connected to the game service, retrying…</p>');
+ if(now-HN.bg<8500)out.push('<p class="g-net warn" role="status">This page was in the background: students may not have been able to join or play while it was. Keep it in front.</p>');
+ if(now-HN.stuck<120000)out.push(`<details class="g-net warn" id="netfold"${HN.fold?' open':''}><summary>A device is trying to join but can't get through. If this keeps happening, your network is blocking direct links: see below.</summary>${HOSTADVICE}</details>`);
+ return out.length?`<div class="g-nets">${out.join('')}</div>`:''}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){HN.hid=Date.now();return}if(!HN.host)return;
+ if(HN.hid&&Date.now()-HN.hid>3000){HN.bg=Date.now();REDRAW&&REDRAW();setTimeout(()=>REDRAW&&REDRAW(),9000)}HN.hid=0;
+ try{if(peer&&peer.destroyed)HN.reopen&&HN.reopen();else if(peer&&peer.disconnected)peer.reconnect()}catch(e){}});   // back in front: make sure the link to the game service is still there
 const PID=c=>'xmasgrid-'+c;let send=()=>{},peer=null,retry=0;
 function connState(on){$('#conn').classList.toggle('show',!on)}
 const playing=on=>document.body.classList.toggle('g-playing',on);
@@ -300,7 +316,7 @@ document.addEventListener('keydown',e=>{if(!ST.open||e.altKey||e.ctrlKey||e.meta
 const LB={shown:null,start:null},PSH={shown:null,drawn:null};
 // ---------------------------------------------------------------- first screen: teacher or student, then the set-up for each
 const NOTES=`<p>It needs the internet. A free public connection service (PeerJS) is used only to help the devices find each other. Students' first names go only between their devices and the teacher's computer: this site stores nothing.</p>`;
-function home(err,role){playing(false);unmodal();REDRAW=null;stReset(false);
+function home(err,role){playing(false);unmodal();REDRAW=null;stReset(false);if(JOIN)JOIN.stop();HN.host=false;
  const qc=(new URLSearchParams(location.search).get('code')||'').replace(/\D/g,'').slice(0,6),mine=store.get('xl-host');
  role=role||(err||qc?'student':'choose');
  const back=who=>`<p class="g-where"><span class="g-kick">${who}</span><button class="g-link" id="chg">Change</button></p>`;
@@ -329,17 +345,17 @@ function newHost(){const code=String(100000+(crypto.getRandomValues(new Uint32Ar
 // ---------------------------------------------------------------- TEACHER
 let H=null,pickMode=false,lastSeen=null,anim=false;
 let GAME=null;
-function hostGame(d,fresh){playing(true);stReset(false);REDRAW=()=>H&&drawHost();$('#app').innerHTML='<div class="g-sheet">Starting the game… (your computer runs the game: keep this page open)</div>';
+function hostGame(d,fresh){playing(true);if(JOIN)JOIN.stop();Object.assign(HN,{host:true,open:false,stuck:0,bg:0});stReset(false);REDRAW=()=>H&&drawHost();$('#app').innerHTML='<div class="g-sheet">Starting the game… (your computer runs the game: keep this page open)</div>';
  const onView=m=>{if(m.t==='error'){toast(m.msg);return}if(m.t!=='host')return;const prev=H;H=m;if(prev&&m.last&&m.last!==prev.last)announce(m);stageFeed(m.events);drawHost();if(m.phase==='end'&&prev&&prev.phase!=='end'){confetti();tone(523,.2);tone(659,.2,.2);tone(784,.4,.4)}};
  if(!GAME||GAME.g.code!==d.code)GAME=new Game(d.code,onView);
  send=o=>GAME.onMsg(null,{role:'host_local'},o);
- const open=()=>{try{peer&&peer.destroy()}catch(e){}peer=new Peer(PID(d.code),PEER_OPT);
-  peer.on('open',()=>{retry=0;connState(true);GAME.pushHost()});
-  peer.on('connection',c=>GAME.addConn(c));
-  peer.on('disconnected',()=>{connState(false);try{peer.reconnect()}catch(e){}});
-  peer.on('error',e=>{if(e.type==='unavailable-id'){if(fresh&&!GAME.g.called.length&&!Object.keys(GAME.g.players).length){newHost();return}connState(false);setTimeout(open,2500);return}
-   if(['network','server-error','socket-error','socket-closed'].includes(e.type)){connState(false);setTimeout(open,Math.min(8000,1000*++retry))}})};
- open();GAME.pushHost()}
+ const open=()=>{try{peer&&peer.destroy()}catch(e){}HN.open=false;peer=new Peer(PID(d.code),peerOpt());
+  peer.on('open',()=>{retry=0;HN.open=true;connState(true);GAME.pushHost()});
+  peer.on('connection',c=>{GAME.addConn(c);const t=setTimeout(()=>{if(!c.open){HN.stuck=Date.now();REDRAW&&REDRAW()}},12000);c.on('open',()=>clearTimeout(t))});   // a device that starts to connect but never gets through
+  peer.on('disconnected',()=>{HN.open=false;connState(false);REDRAW&&REDRAW();try{peer.reconnect()}catch(e){}});
+  peer.on('error',e=>{if(e.type==='unavailable-id'){HN.open=false;if(fresh&&!GAME.g.called.length&&!Object.keys(GAME.g.players).length){newHost();return}connState(false);setTimeout(open,2500);return}
+   if(['network','server-error','socket-error','socket-closed'].includes(e.type)){HN.open=false;connState(false);REDRAW&&REDRAW();setTimeout(open,Math.min(8000,1000*++retry))}})};
+ HN.reopen=open;open();GAME.pushHost()}
 function toast(t){$('#live').textContent=t;const e=$('#herr');if(e){e.textContent=t;setTimeout(()=>e.textContent='',4000)}}
 function announce(m){const n=m.called.length;LB.start=Object.fromEntries((LB.shown||[]).map((p,i)=>[p.id,i]));speak(m.last[0]+'. '+m.last.slice(1));tone(784,.12);tone(1046,.25,.12);overlay(`Square ${n} of 49${m.chosen.includes(m.last)?' · chosen':''}`,m.last,'',3500)}
 function lbHtml(b,cap){return `<ol class="g-lb${b.length>12&&cap>12?' g-lb-2':''}">${b.slice(0,cap).map((p,i)=>{const was=LB.start?LB.start[p.id]:undefined,mv=was===undefined?0:was-i;
@@ -350,11 +366,11 @@ function drawHost(){const m=H,joinUrl=linkFor(m.code);
   <div class="g-bigcode" role="img" aria-label="Game code ${esc(m.code.split('').join(' '))}">${m.code.split('').map((d,i)=>`<span${i===3?' class="g-gap"':''}>${esc(d)}</span>`).join('')}</div>
   <p class="g-share">Or share this link, for example in Google Classroom: <b class="g-url">${esc(joinUrl)}</b> <button class="g-btn g-btn-sm" id="cp">Copy link</button></p></div>
   ${(q=>q?`<div class="g-qrbox">${q}<span>or scan to join</span></div>`:'')(qrSvg(joinUrl,'QR code: the link to join this game'))}</section>
-  <section class="g-sheet g-roster"><h2>${m.board.length} student${m.board.length===1?'':'s'} joined <span class="g-count">${rdy} grid${rdy===1?'':'s'} ready</span></h2>
+  <section class="g-sheet g-roster">${netHtml(true)}<h2>${m.board.length} student${m.board.length===1?'':'s'} joined <span class="g-count">${rdy} grid${rdy===1?'':'s'} ready</span></h2>
   <div class="g-names">${m.board.map(p=>`<span class="g-name ${p.on?'':'off'} ${p.ready?'rdy':''}"><span class="g-name-n">${esc(p.name)}</span>${p.ready?'<span class="g-ok">ready</span>':'<span class="g-fill">filling…</span>'}<button class="g-x" data-k="${p.id}" title="Remove ${esc(p.name)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('')||'<span class="g-small">Waiting for students to join…</span>'}</div>
   <div class="g-ctrl"><button class="g-btn g-btn-red g-btn-big" id="start" ${m.board.length?'':'disabled'}>Start the game</button></div>
-  <p class="g-small g-centre">Students who haven't finished their grid get a random one when you start. Late joiners get a random grid with every square called so far.</p><div class="g-err g-centre" id="herr" role="alert"></div></section></div>`;
-  $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(joinUrl);$('#cp').textContent='Copied'}catch(e){prompt('Copy:',joinUrl)}};$('#start').onclick=()=>send({t:'start'});$$('.g-x').forEach(b=>b.onclick=()=>send({t:'kick',pid:b.dataset.k}));return}
+  <p class="g-small g-centre">Students who haven't finished their grid get a random one when you start. Late joiners get a random grid with every square called so far.</p><p class="g-keep">Keep this page open and in front. Students join from their own devices, not from another tab on this one.</p><div class="g-err g-centre" id="herr" role="alert"></div></section></div>`;
+  $('#netfold')&&($('#netfold').ontoggle=e=>{HN.fold=e.target.open});$('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(joinUrl);$('#cp').textContent='Copied'}catch(e){prompt('Copy:',joinUrl)}};$('#start').onclick=()=>send({t:'start'});$$('.g-x').forEach(b=>b.onclick=()=>send({t:'kick',pid:b.dataset.k}));return}
  const left=REFS.filter(r=>!m.called.includes(r)),waiting=m.pending.length||m.chooser,end=m.phase==='end',hold=!end&&busy();
  if(!LB.shown||!hold)LB.shown=m.board;                                                            // the table keeps its old order until the scenes have been shown
  const old=new Map($$('.g-lb li').map(li=>[li.dataset.id,[li.getBoundingClientRect().top,+li.dataset.t]]));
@@ -366,7 +382,7 @@ function drawHost(){const m=H,joinUrl=linkFor(m.code);
  const choosing=(m.chooser?`<li class="g-act is-ch"><span class="g-act-e" aria-hidden="true">🦃</span><span class="g-act-t"><b>${esc(m.chooser)}</b> choose the next square <small>on your own device</small></span></li>`:'')+
   m.pending.map(p=>`<li class="g-act is-ch"><span class="g-act-e" aria-hidden="true">${IT[p.kind][0]}</span><span class="g-act-t"><b>${esc(p.name)}</b> ${ASK[p.kind]} <small>${nice(p.kind)}</small></span><span class="g-ring" data-u="${p.until}" data-secs="${p.secs||25}"></span></li>`).join('');
  const callText=!left.length?'All 49 squares called':hold?'Showing what happened…':waiting?`Waiting for ${m.pending.length+(m.chooser?1:0)} to choose…`:'Call next square';
- $('#app').innerHTML=`<div class="g-host${end?' g-ended':''}"><section class="g-sheet g-h-grid"><div class="g-grid" id="tg"><span class="g-lab g-corner"></span>${[...COLS].map(c=>`<span class="g-lab">${c}</span>`).join('')}${ROWS.map(r=>`<span class="g-lab">${r}</span>`+[...COLS].map(c=>{const ref=c+r,i=m.called.indexOf(ref);return `<button class="g-cell ${i>=0?'done':''} ${ref===m.last?'last':''}" data-r="${ref}" ${i>=0?'disabled':''}>${ref}${i>=0?`<span class="o">${i+1}</span>`:''}</button>`}).join('')).join('')}</div>
+ $('#app').innerHTML=`${netHtml(false)}<div class="g-host${end?' g-ended':''}"><section class="g-sheet g-h-grid"><div class="g-grid" id="tg"><span class="g-lab g-corner"></span>${[...COLS].map(c=>`<span class="g-lab">${c}</span>`).join('')}${ROWS.map(r=>`<span class="g-lab">${r}</span>`+[...COLS].map(c=>{const ref=c+r,i=m.called.indexOf(ref);return `<button class="g-cell ${i>=0?'done':''} ${ref===m.last?'last':''}" data-r="${ref}" ${i>=0?'disabled':''}>${ref}${i>=0?`<span class="o">${i+1}</span>`:''}</button>`}).join('')).join('')}</div>
   <p class="g-foot"><span>Game code <b>${esc(spaced(m.code))}</b></span><span>${n} of 49 called</span><span>${esc(HERE)}</span></p></section>
   <section class="g-sheet g-red g-now${choosing||inst.length||dec.length?' has-acts':''}">${end?endHtml(m.board):`<div class="g-nowtop"><p class="g-kick">${m.last?`Square ${n} of 49`:'Ready to start'}</p><div class="g-ref">${m.last||'–'}</div>${money?`<p class="g-money">${money}</p>`:m.last?'':'<p class="g-money">Call the first square when everyone is looking.</p>'}</div>
   <div class="g-ctrl"><button class="g-btn g-btn-red g-btn-big" id="call" ${left.length&&!waiting&&!hold?'':'disabled'}>${callText}</button><button class="g-btn g-btn-line-red g-btn-big" id="pick" aria-pressed="${pickMode}" ${left.length&&!waiting&&!hold?'':'disabled'}>I'll choose</button></div><div class="g-err" id="herr" role="alert"></div>
@@ -377,7 +393,7 @@ function drawHost(){const m=H,joinUrl=linkFor(m.code);
   <button class="g-link" id="endg">End game now</button>`}</section>
   <section class="g-sheet g-h-board"><h2 class="g-h3">${end?'Final table':'Leaderboard'} <span class="g-count">running total + bank</span></h2>${lbHtml(end?m.board:LB.shown,end?60:12)}${!end&&LB.shown.length>12?`<p class="g-small">+ ${LB.shown.length-12} more</p>`:''}</section>
   <section class="g-sheet g-h-feed"><h2 class="g-h3">Game log</h2><div class="g-feed">${m.feed.slice().reverse().map(e=>`<div class="k-${e.kind}">${esc(e.txt)}</div>`).join('')}</div></section></div>`;
- tick();$('#call')&&($('#call').onclick=hostCall);$('#pick')&&($('#pick').onclick=()=>{pickMode=!pickMode;drawHost()});$('#skip')&&($('#skip').onclick=()=>send({t:'skipwait'}));
+ tick();$('#netfold')&&($('#netfold').ontoggle=e=>{HN.fold=e.target.open});$('#call')&&($('#call').onclick=hostCall);$('#pick')&&($('#pick').onclick=()=>{pickMode=!pickMode;drawHost()});$('#skip')&&($('#skip').onclick=()=>send({t:'skipwait'}));
  $('#endg')&&($('#endg').onclick=()=>{if(confirm('End the game now and show the winners?'))send({t:'end'})});
  $('#again')&&($('#again').onclick=()=>{if(confirm('Start again with the same class? Scores go back to zero and everyone fills a new grid.')){stReset(false);ST.primed=true;send({t:'again'})}});
  $$('.g-act[data-ev]').forEach(b=>b.onclick=()=>stOne(evs.find(e=>e.id===+b.dataset.ev)));
@@ -392,21 +408,59 @@ function podium(b,key){return `<div class="g-podium">${[1,0,2].map(i=>b[i]?`<div
 function endHtml(b){return `<p class="g-kick">Final scores</p><h2 class="g-over">${b[0]?esc(b[0].name)+' wins!':'Game over!'}</h2>${podium(b,'total')}<div class="g-ctrl"><button class="g-btn g-btn-big" id="again">Play again with the same class</button></div><p class="g-small g-centre">Same students, new grids, scores back to zero. Nobody needs to join again.</p>`}
 // ---------------------------------------------------------------- STUDENT
 let ME=null,code=null,sel=null,draft={},seenNews=0;
+// getting through to the teacher's computer: three stages, each with a time limit, a few fresh tries, then a plain explanation. Never an endless "Joining…".
+const STAGES={find:['Finding the game…',10000],dial:["Connecting to the teacher's computer…",12000],grid:['Getting your grid…',10000]},TRIES=3;
+const ADVICE=`<ol class="g-advice"><li><b>Check the code</b> on the board.</li><li>Ask your teacher to <b>keep the game page open and in front</b> on their computer.</li><li>If you are on school Wi-Fi, <b>try mobile data</b>, or the other way round: some networks block the direct link between devices.</li></ol>`;
+let JOIN=null;
+document.addEventListener('visibilitychange',()=>{const J=JOIN;if(J&&!J.stopped&&!document.hidden&&J.stage==='in'&&J.conn&&!J.conn.open)J.fail('drop')});   // a phone coming back from sleep checks its link at once
 function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim();if(c.length!==6){$('#jerr').textContent='The game code has 6 digits.';return}if(n.length<2){$('#jerr').textContent='Type your first name.';return}
- code=c;try{history.replaceState(null,'','?code='+c+(PS?'&ps='+PS:''))}catch(e){}playing(true);stReset(true);ME=null;REDRAW=()=>ME&&drawPupil();$('#app').innerHTML='<div class="g-sheet">Joining…</div>';
+ code=c;try{history.replaceState(null,'','?code='+c+(PS?'&ps='+PS:'')+(new URLSearchParams(location.search).get('ice')?'&ice=none':''))}catch(e){}
+ playing(true);stReset(true);ME=null;REDRAW=()=>ME&&drawPupil();if(JOIN)JOIN.stop();
+ const J=JOIN={n:0,gen:0,stage:'',timer:null,wait:null,stopped:false,conn:null,unavail:0,facts:{service:'not reached',teacher:'not found yet',link:'not tried',ice:''}};
+ const toks=()=>store.get('xl-tok')||{},forget=()=>{const a=toks();delete a[c];store.set('xl-tok',a)};let tokTried=false;
+ const hello=()=>{const t=toks()[c];tokTried=!!t;return t?{t:'join',token:t}:{t:'join',name:n}};
+ const shut=()=>{J.gen++;clearTimeout(J.timer);clearTimeout(J.wait);try{J.conn&&J.conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}J.conn=null};
+ const back=msg=>{J.stop();home(msg||'','student');if(n!=='(rejoining)'&&$('#jn'))$('#jn').value=n};
+ J.stop=()=>{J.stopped=true;shut();connState(true)};
+ const order=Object.keys(STAGES);
+ const sheet=()=>{if(J.stopped)return;
+  if(ME){$('#conn').textContent=`Reconnecting… try ${Math.max(1,J.n)} of ${TRIES+2}`;connState(false);return}        // in a game: the grid stays, a small tag says what is happening
+  $('#app').innerHTML=`<div class="g-narrow"><section class="g-sheet g-green g-joining" role="status"><p class="g-kick">Joining game ${esc(spaced(c))}</p>
+   <ol class="g-stages">${order.map(k=>`<li class="${k===J.stage?'now':order.indexOf(k)<order.indexOf(J.stage)?'done':''}">${STAGES[k][0]}</li>`).join('')}</ol>
+   <p class="g-small">${J.n>1?`<b>Try ${J.n} of ${TRIES}.</b> `:''}This usually takes a few seconds.</p><button class="g-link" id="jstop">Change the code or name</button></section></div>`;
+  $('#jstop').onclick=()=>back()};
+ const stage=s=>{J.stage=s;clearTimeout(J.timer);J.timer=setTimeout(()=>fail(s==='find'?'service':s==='dial'?'link':'answer'),STAGES[s][1]);sheet()};
+ const fail=why=>{if(J.stopped)return;const f=J.facts;try{const pc=J.conn&&J.conn.peerConnection;if(pc)f.ice=pc.iceConnectionState}catch(e){}
+  if(why==='service')f.service='not reached';if(why==='link'||why==='ice'){f.link='failed';if(f.teacher!=='not found')f.teacher='found'}if(why==='answer')f.link='open, but no answer';if(why==='drop')f.link='dropped';
+  shut();if(ME)sheet();if(J.n<(ME?TRIES+2:TRIES))J.wait=setTimeout(attempt,ME?Math.min(5000,900*(J.n+1)):700);else giveUp()};
+ J.fail=fail;
+ const giveUp=()=>{const was=!!ME,f=J.facts;J.stop();unmodal();ME=null;$('#stage').classList.remove('show');
+  $('#app').innerHTML=`<div class="g-narrow"><section class="g-sheet g-red g-cant" role="alert"><p class="g-kick">${was?'Connection lost':'Could not join'}</p><h2>${was?"We lost the link to the teacher's computer":"We could not get through to the teacher's computer"}</h2>
+   ${was?"<p>Your grid and your score are safe on the teacher's computer. Try again to carry on.</p>":''}${ADVICE}
+   <div class="g-ctrl g-left"><button class="g-btn g-btn-green g-btn-big" id="jretry">Try again</button><button class="g-btn" id="jback">Change the code or name</button></div>
+   <p class="g-diag">For your teacher or IT: game service: ${f.service} · teacher's computer: ${f.teacher} · direct link: ${f.link} (${f.ice?'ice: '+esc(f.ice)+', ':''}${J.n} ${J.n===1?'try':'tries'})</p></section></div>`;
+  $('#jretry').onclick=()=>{home('','student');$('#jc').value=c;$('#jn').value=n;join()};$('#jback').onclick=()=>back();$('#jretry').focus()};
  const handler=m=>{
-  if(m.t==='error'){if(!ME){stop();home(m.msg)}else{$('#live').textContent=m.msg}return}
-  if(m.t==='joined'){const all=store.get('xl-tok')||{};all[c]=m.token;store.set('xl-tok',all);return}
-  if(m.t==='gone'){stop();const all=store.get('xl-tok')||{};delete all[c];store.set('xl-tok',all);home('You were removed from the game. Join again with your real first name.');return}
-  if(m.t==='me'){const prev=ME;ME=m;if(prev&&m.last&&m.last!==prev.last)pupilAnnounce(m);if(prev&&prev.phase==='end'&&m.phase==='lobby'){draft={};sel=null;stReset(true);ST.primed=true}stageFeed(m.events);drawPupil();if(m.phase==='end'&&prev&&prev.phase!=='end')confetti()}};
- let conn=null,stopped=false,tries=0;const stop=()=>{stopped=true;try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}};
- const hello=()=>{const t=(store.get('xl-tok')||{})[c];return t?{t:'join',token:t}:{t:'join',name:n}};
- const dial=()=>{if(stopped)return;conn=peer.connect(PID(c),{reliable:true});send=o=>{try{conn&&conn.open&&conn.send(o)}catch(e){}};
-  conn.on('open',()=>{tries=0;connState(true);conn.send(hello())});conn.on('data',handler);
-  conn.on('close',()=>{if(stopped)return;connState(false);setTimeout(dial,Math.min(6000,800*++tries))})};
- peer=new Peer(PEER_OPT);peer.on('open',dial);peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
- peer.on('error',e=>{if(e.type==='peer-unavailable'){if(!ME){stop();home('No game with that code is running. Check the code on the board.')}else{connState(false);setTimeout(dial,2500)}}
-  else if(['network','server-error','socket-error','socket-closed'].includes(e.type)&&!ME){stop();home('Could not connect. Check the internet connection and try again.')}})}
+  if(m.t==='error'){
+   if(tokTried){tokTried=false;forget();if(!ME&&n!=='(rejoining)'){send({t:'join',name:n});return}return back('Your place in that game was not found. Type your first name to join again.')}   // a saved place the teacher's computer no longer knows: join afresh
+   if(!ME)back(m.msg);else $('#live').textContent=m.msg;return}
+  if(m.t==='joined'){const all=toks();all[c]=m.token;store.set('xl-tok',all);return}
+  if(m.t==='gone'){forget();back('You were removed from the game. Join again with your real first name.');return}
+  if(m.t==='me'){clearTimeout(J.timer);J.stage='in';J.n=0;J.unavail=0;connState(true);$('#conn').textContent='Reconnecting…';
+   const prev=ME;ME=m;if(prev&&m.last&&m.last!==prev.last)pupilAnnounce(m);if(prev&&prev.phase==='end'&&m.phase==='lobby'){draft={};sel=null;stReset(true);ST.primed=true}stageFeed(m.events);drawPupil();if(m.phase==='end'&&prev&&prev.phase!=='end')confetti()}};
+ const dial=p=>{const g=J.gen,live=()=>g===J.gen&&!J.stopped;stage('dial');const cn=J.conn=p.connect(PID(c),{reliable:true});send=o=>{try{cn.open&&cn.send(o)}catch(e){}};
+  cn.on('open',()=>{if(!live())return;J.facts.link='open';J.facts.teacher='found';stage('grid');cn.send(hello())});
+  cn.on('data',m=>{if(live())handler(m)});
+  cn.on('close',()=>{if(live())fail(J.stage==='dial'?'link':'drop')});cn.on('error',()=>{if(live())fail(J.stage==='dial'?'link':'drop')});
+  const pc=cn.peerConnection;if(pc&&pc.addEventListener){const chk=()=>{if(!live())return;J.facts.ice=pc.iceConnectionState;if(pc.iceConnectionState==='failed'||pc.connectionState==='failed')fail(J.stage==='dial'?'ice':'drop')};   // the browser says the direct link failed: no need to wait out the timer
+   pc.addEventListener('iceconnectionstatechange',chk);pc.addEventListener('connectionstatechange',chk)}};
+ const attempt=()=>{if(J.stopped)return;shut();J.n++;const g=J.gen,live=()=>g===J.gen&&!J.stopped;stage('find');let p;try{p=peer=new Peer(peerOpt())}catch(e){return fail('service')}   // a fresh Peer on every try
+  p.on('open',()=>{if(!live())return;J.facts.service='reached';dial(p)});p.on('disconnected',()=>{if(live())try{p.reconnect()}catch(e){}});
+  p.on('error',e=>{if(!live())return;
+   if(e.type==='peer-unavailable'){J.facts.teacher='not found';if(!ME&&++J.unavail>=2)return back('No game with that code is running. Check the code on the board.');   // asked twice, a moment apart, in case the teacher's page was only reloading
+    shut();if(!ME)J.n--;else sheet();if(ME&&J.n>=TRIES+2)return giveUp();J.wait=setTimeout(attempt,2500);return}
+   if(['network','server-error','socket-error','socket-closed','browser-incompatible','webrtc'].includes(e.type))fail(J.stage==='find'?'service':J.stage==='dial'?'link':'drop')})};
+ attempt()}
 const face=id=>id[0]==='m'?`<span class="v">${id.slice(1)}</span>`:`<span class="e">${IT[id][0]}</span>`;
 function pupilAnnounce(m){const it=m.grid&&m.grid[m.last];const msg=it?(it[0]==='m'?`+${f(it.slice(1))} points`:`${IT[it][0]} ${IT[it][1]}`):'';tone(it&&it[0]==='m'?880:600,.15);overlay('Square called',m.last,msg,m.action||m.choosing?1800:2600)}
 function remaining(){const used={};Object.values(draft).forEach(id=>used[id]=(used[id]||0)+1);return ITEMS.map(it=>({...it,left:it.n-(used[it.id]||0)}))}

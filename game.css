@@ -426,3 +426,24 @@ button.g-act:hover { background: var(--head); }
   .g-stage *, .g-waitline i { animation: none !important; transition: none !important; }
 }
 @media print { .g-stage { display: none !important; } }
+
+/* ═══════════════════════════════════════════════════════
+   Getting connected: the stages of joining, what to do when
+   it fails, and what the teacher's page knows about its link
+   ═══════════════════════════════════════════════════════ */
+.g-stages { list-style: none; margin: .7rem 0 1rem; border-top: 1px solid var(--rule-lt); }
+.g-stages li { display: flex; align-items: center; gap: .7rem; padding: .7rem .2rem; border-bottom: 1px solid var(--rule-lt); color: var(--muted); font-size: 1.05rem; }
+.g-stages li::before { content: ""; width: 14px; height: 14px; border: 1.5px solid var(--rule); background: #fff; flex-shrink: 0; }
+.g-stages li.done { color: var(--text); } .g-stages li.done::before { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 2px #fff; }
+.g-stages li.now { color: var(--ink); font-weight: 700; } .g-stages li.now::before { border-color: var(--ink); background: var(--amber); animation: wait-dot 1.2s ease-in-out infinite; }
+.g-cant h2 { font-size: 1.45rem; }
+.g-advice { margin: .8rem 0 1rem 1.3rem; } .g-advice li { padding: .35rem 0 .35rem .2rem; font-size: 1rem; } .g-advice b { color: var(--ink); }
+.g-diag { font-family: 'Space Mono', monospace; font-size: .68rem; line-height: 1.5; color: var(--muted); border-top: 1px dashed var(--rule); padding-top: .7rem; margin-top: 1rem !important; overflow-wrap: anywhere; }
+.g-nets { display: grid; gap: .4rem; margin: 0 0 .9rem; text-align: left; }
+.g-net { font-size: .92rem; font-weight: 600; padding: .5rem .8rem; margin: 0 !important; background: var(--head); box-shadow: inset 4px 0 0 var(--rule); color: var(--ink); }
+.g-net.ok { box-shadow: inset 4px 0 0 var(--green); color: var(--green-dk); background: #E3F3F0; }
+.g-net.bad { box-shadow: inset 4px 0 0 var(--xred); color: var(--xred); background: #FBEDEB; }
+.g-net.warn { box-shadow: inset 4px 0 0 var(--amber); background: #FEF6E7; }
+details.g-net summary { cursor: pointer; } details.g-net ul { margin: .5rem 0 .2rem 1.2rem; font-weight: 400; font-size: .9rem; } details.g-net li { padding: .15rem 0; }
+.g-keep { text-align: center; font-size: .9rem; font-weight: 600; color: var(--ink); margin-top: .5rem; }
+@media (prefers-reduced-motion: reduce) { .g-stages li.now::before { animation: none !important; } }
