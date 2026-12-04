@@ -193,6 +193,12 @@ function overlay(top,ref,msg,ms=4000){$('#ovTop').textContent=top||'';$('#ovRef'
 function modal(html){$('#mdBox').innerHTML=html;$('#md').classList.add('show')}function unmodal(){$('#md').classList.remove('show')}
 // ---------------------------------------------------------------- peer-to-peer link (no server, no accounts)
 const QP=new URLSearchParams(location.search);const PS=QP.get('ps');   // ?ps=host:port only for testing with a private PeerJS server
+// The relay: when it answers, the game's messages go through this server over an ordinary secure web connection (wss, port 443), which school
+// networks let through. It passes messages on and stores none. ?relay=http://localhost:PORT points at a local one for testing; ?relay=off = as if it were not there.
+const RELAY=(QP.get('relay')||'https://dnep.co.uk').replace(/\/+$/,''),RELAY_ON=RELAY!=='off',RH=RELAY_ON?RELAY.replace(/^https?:\/\//,''):'';
+const KEEP=(PS?'&ps='+PS:'')+(QP.get('relay')?'&relay='+encodeURIComponent(QP.get('relay')):'');   // testing settings carried into the join link
+async function relayAsk(path,ms=3500){if(!RELAY_ON)return null;try{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms),r=await fetch(RELAY+'/game-relay/'+path,{signal:ac.signal,cache:'no-store'});clearTimeout(t);return r.ok?await r.json():null}catch(e){return null}}
+const relayWs=(code,role)=>RELAY.replace(/^http/,'ws')+'/game-relay/'+code+'/ws?role='+role;
 // Helpers that let two devices find a way to each other. PeerJS drops its own list when one is passed, so its defaults are repeated here,
 // with the same relays over TCP as well (many networks block UDP) and two more public STUN servers. The game's messages are encrypted end to end.
 const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
@@ -200,22 +206,24 @@ const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302'
 function peerOpt(){const o=PS?{host:PS.split(':')[0],port:+PS.split(':')[1]||9000,path:'/',secure:false,debug:0}:{debug:0,config:{iceServers:ICE,sdpSemantics:'unified-plan'}};
  if(PS&&new URLSearchParams(location.search).get('ice')==='none')o.config={iceServers:[],iceTransportPolicy:'relay',sdpSemantics:'unified-plan'};return o}   // for testing with a private server only: a direct link that cannot be made
 // what the teacher's page knows about its own link, shown plainly in the lobby and on the board
-const HN={host:false,open:false,stuck:0,bg:0,hid:0,fold:false,reopen:null};
+const HN={host:false,open:false,stuck:0,bg:0,hid:0,fold:false,reopen:null,stop:null,path:null,err:'',run:0};   // path: 'relay' (through the server) or 'direct'
 const HOSTADVICE=`<ul><li>Keep this page open and in front on this computer.</li><li>Ask the student to switch from school Wi-Fi to mobile data, or the other way round.</li><li>If nobody on the school network can join, ask IT whether direct links between devices (WebRTC) are blocked.</li></ul>`;
 function netHtml(lobby){const now=Date.now(),out=[];
- if(lobby)out.push(HN.open?'<p class="g-net ok">Ready for students to join ✓</p>':'<p class="g-net bad" role="status">Not connected to the game service, retrying…</p>');
+ if(HN.err)out.push(`<p class="g-net bad" role="alert">${HN.err}</p>`);
+ else if(lobby)out.push(!HN.path?'<p class="g-net" role="status">Checking how students will connect…</p>':HN.open?`<p class="g-net ok">Ready for students to join ✓ <span class="g-via">${HN.path==='relay'?'Students connect through '+esc(RH):'Students connect directly to this computer'}</span></p>`:`<p class="g-net bad" role="status">Not connected to ${HN.path==='relay'?esc(RH):'the game service'}, retrying…</p>`);
+ if(lobby&&HN.path==='direct'&&HN.open)out.push('<p class="g-net">Some school networks block direct connections. If students cannot join, they can try mobile data, or you can ask IT.</p>');
  if(now-HN.bg<8500)out.push('<p class="g-net warn" role="status">This page was in the background: students may not have been able to join or play while it was. Keep it in front.</p>');
  if(now-HN.stuck<120000)out.push(`<details class="g-net warn" id="netfold"${HN.fold?' open':''}><summary>A device is trying to join but can't get through. If this keeps happening, your network is blocking direct links: see below.</summary>${HOSTADVICE}</details>`);
  return out.length?`<div class="g-nets">${out.join('')}</div>`:''}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){HN.hid=Date.now();return}if(!HN.host)return;
  if(HN.hid&&Date.now()-HN.hid>3000){HN.bg=Date.now();REDRAW&&REDRAW();setTimeout(()=>REDRAW&&REDRAW(),9000)}HN.hid=0;
- try{if(peer&&peer.destroyed)HN.reopen&&HN.reopen();else if(peer&&peer.disconnected)peer.reconnect()}catch(e){}});   // back in front: make sure the link to the game service is still there
+ try{HN.reopen&&HN.reopen()}catch(e){}});   // back in front: make sure the link to the game service is still there
 const PID=c=>'xmasgrid-'+c;let send=()=>{},peer=null,retry=0;
 function connState(on){$('#conn').classList.toggle('show',!on)}
 const playing=on=>document.body.classList.toggle('g-playing',on);
 // this page's own address: what goes on the board, and the link the teacher shares
 const HERE=location.host+location.pathname.replace(/index\.html$/,'');
-const linkFor=c=>location.origin+location.pathname+'?code='+c+(PS?'&ps='+PS:'');
+const linkFor=c=>location.origin+location.pathname+'?code='+c+KEEP;
 const spaced=c=>c.slice(0,3)+' '+c.slice(3);
 // ---------------------------------------------------------------- a small QR code maker (written for this page: byte mode, error level M, versions 1 to 6, no outside service)
 function qrMatrix(text){
@@ -315,21 +323,21 @@ document.addEventListener('keydown',e=>{if(!ST.open||e.altKey||e.ctrlKey||e.meta
  if(e.key==='Escape'){e.preventDefault();stClose()}else if(e.key==='ArrowRight'||((e.key===' '||e.key==='Enter')&&!onBtn)){e.preventDefault();stNext()}else if(e.key==='ArrowLeft'&&!ST.pupil){e.preventDefault();stBack()}});
 const LB={shown:null,start:null},PSH={shown:null,drawn:null};
 // ---------------------------------------------------------------- first screen: teacher or student, then the set-up for each
-const NOTES=`<p>It needs the internet. A free public connection service (PeerJS) is used only to help the devices find each other. Students' first names go only between their devices and the teacher's computer: this site stores nothing.</p>`;
-function home(err,role){playing(false);unmodal();REDRAW=null;stReset(false);if(JOIN)JOIN.stop();HN.host=false;
+const NOTES=`<p>It needs the internet. When it can, the game passes its messages, with the first names students type, through DNEP's server (dnep.co.uk) to reach the teacher's computer: they are not stored. If that server cannot be reached, the devices connect directly instead, and a free public service (PeerJS) is used only to help them find each other.</p>`;
+function home(err,role){playing(false);unmodal();REDRAW=null;stReset(false);if(JOIN)JOIN.stop();if(HN.stop)HN.stop();HN.stop=null;HN.host=false;
  const qc=(new URLSearchParams(location.search).get('code')||'').replace(/\D/g,'').slice(0,6),mine=store.get('xl-host');
  role=role||(err||qc?'student':'choose');
  const back=who=>`<p class="g-where"><span class="g-kick">${who}</span><button class="g-link" id="chg">Change</button></p>`;
  if(role==='teacher'){$('#app').innerHTML=`<div class="g-narrow">${back('Teacher')}<section class="g-sheet g-red">
   <h2>Start a game for your class</h2><p>You get a six-digit game code to show on the board. Students join on their own devices, and every square is worked out for them. <b>Your computer runs the game, so keep this page open on the board.</b></p>
   <div class="g-ctrl g-left"><button class="g-btn g-btn-red g-btn-big" id="host">Start a new game</button>${mine?`<button class="g-btn g-btn-line-red g-btn-big" id="rehost">Back to my game <span class="g-mono">${esc(spaced(String(mine.code)))}</span></button>`:''}</div>
-  <div class="g-notes">${NOTES}<p>Some school networks block this kind of connection. If students cannot join, they can try mobile data, or you can ask IT.</p></div></section></div>`;
+  <div class="g-notes">${NOTES}<p>Going through dnep.co.uk, the game should work wherever dnep.co.uk opens. Only the direct way can be blocked by a school network: the lobby tells you which is in use.</p></div></section></div>`;
   $('#host').onclick=newHost;$('#rehost')&&($('#rehost').onclick=()=>hostGame(store.get('xl-host'),false));$('#chg').onclick=()=>home('','choose');return}
  if(role==='student'){$('#app').innerHTML=`<div class="g-narrow">${back('Student')}<section class="g-sheet g-green g-join">
   <h2>Join a game</h2><label for="jc">Game code <span class="g-hint">six digits, from the board</span></label><input class="g-in g-code" id="jc" inputmode="numeric" maxlength="6" placeholder="000000" value="${esc(qc)}" autocomplete="off">
   <label for="jn">Your first name</label><input class="g-in" id="jn" maxlength="14" autocomplete="off" placeholder="e.g. Amira">
   <button class="g-btn g-btn-green g-btn-big" id="jgo">Join the game</button><div class="g-err" id="jerr" role="alert">${esc(err||'')}</div>
-  <p class="g-small">No account and no login. Use your real first name: your teacher can remove made-up names.</p></section></div>`;
+  <p class="g-small">No account and no login. Use your real first name: your teacher can remove made-up names.</p><p class="g-small">Your first name goes through DNEP's server (dnep.co.uk) to reach your teacher's computer. It is not stored. If that server cannot be reached, your device connects directly to the teacher's computer instead.</p></section></div>`;
   $('#jgo').onclick=join;$('#jn').onkeydown=$('#jc').onkeydown=e=>{if(e.key==='Enter')join()};$('#chg').onclick=()=>home('','choose');return}
  $('#app').innerHTML=`<div class="g-choices">
   <button class="g-choice g-red" id="cTeacher"><span class="g-kick">Teacher</span><span class="g-choice-h">I'm a teacher: start a game</span><span class="g-choice-p">You get a six-digit code to put on the board, and you call the squares.${mine?` <b>Your game ${esc(spaced(String(mine.code)))} is still saved.</b>`:''}</span><span class="g-go">Start a game <span aria-hidden="true">→</span></span></button>
@@ -345,17 +353,43 @@ function newHost(){const code=String(100000+(crypto.getRandomValues(new Uint32Ar
 // ---------------------------------------------------------------- TEACHER
 let H=null,pickMode=false,lastSeen=null,anim=false;
 let GAME=null;
-function hostGame(d,fresh){playing(true);if(JOIN)JOIN.stop();Object.assign(HN,{host:true,open:false,stuck:0,bg:0});stReset(false);REDRAW=()=>H&&drawHost();$('#app').innerHTML='<div class="g-sheet">Starting the game… (your computer runs the game: keep this page open)</div>';
+function hostGame(d,fresh){playing(true);if(JOIN)JOIN.stop();if(HN.stop)HN.stop();const run=++HN.run;Object.assign(HN,{host:true,open:false,stuck:0,bg:0,path:null,err:'',stop:null,reopen:null});stReset(false);REDRAW=()=>H&&drawHost();$('#app').innerHTML='<div class="g-sheet">Starting the game… (your computer runs the game: keep this page open)</div>';
  const onView=m=>{if(m.t==='error'){toast(m.msg);return}if(m.t!=='host')return;const prev=H;H=m;if(prev&&m.last&&m.last!==prev.last)announce(m);stageFeed(m.events);drawHost();if(m.phase==='end'&&prev&&prev.phase!=='end'){confetti();tone(523,.2);tone(659,.2,.2);tone(784,.4,.4)}};
  if(!GAME||GAME.g.code!==d.code)GAME=new Game(d.code,onView);
  send=o=>GAME.onMsg(null,{role:'host_local'},o);
- const open=()=>{try{peer&&peer.destroy()}catch(e){}HN.open=false;peer=new Peer(PID(d.code),peerOpt());
-  peer.on('open',()=>{retry=0;HN.open=true;connState(true);GAME.pushHost()});
-  peer.on('connection',c=>{GAME.addConn(c);const t=setTimeout(()=>{if(!c.open){HN.stuck=Date.now();REDRAW&&REDRAW()}},12000);c.on('open',()=>clearTimeout(t))});   // a device that starts to connect but never gets through
-  peer.on('disconnected',()=>{HN.open=false;connState(false);REDRAW&&REDRAW();try{peer.reconnect()}catch(e){}});
-  peer.on('error',e=>{if(e.type==='unavailable-id'){HN.open=false;if(fresh&&!GAME.g.called.length&&!Object.keys(GAME.g.players).length){newHost();return}connState(false);setTimeout(open,2500);return}
-   if(['network','server-error','socket-error','socket-closed'].includes(e.type)){HN.open=false;connState(false);REDRAW&&REDRAW();setTimeout(open,Math.min(8000,1000*++retry))}})};
- HN.reopen=open;open();GAME.pushHost()}
+ const empty=()=>fresh&&!GAME.g.called.length&&!Object.keys(GAME.g.players).length;
+ // the direct way, as before the relay: devices find this computer through the PeerJS service and link to it themselves
+ const direct=()=>{HN.path='direct';let stopped=false;
+  const open=()=>{if(stopped)return;try{peer&&peer.destroy()}catch(e){}HN.open=false;peer=new Peer(PID(d.code),peerOpt());
+   peer.on('open',()=>{retry=0;HN.open=true;connState(true);GAME.pushHost()});
+   peer.on('connection',c=>{GAME.addConn(c);const t=setTimeout(()=>{if(!c.open){HN.stuck=Date.now();REDRAW&&REDRAW()}},12000);c.on('open',()=>clearTimeout(t))});   // a device that starts to connect but never gets through
+   peer.on('disconnected',()=>{if(stopped)return;HN.open=false;connState(false);REDRAW&&REDRAW();try{peer.reconnect()}catch(e){}});
+   peer.on('error',e=>{if(stopped)return;if(e.type==='unavailable-id'){HN.open=false;if(empty()){newHost();return}connState(false);setTimeout(open,2500);return}
+    if(['network','server-error','socket-error','socket-closed'].includes(e.type)){HN.open=false;connState(false);REDRAW&&REDRAW();setTimeout(open,Math.min(8000,1000*++retry))}})};
+  HN.reopen=()=>{try{if(peer&&peer.destroyed)open();else if(peer&&peer.disconnected)peer.reconnect()}catch(e){}};
+  HN.stop=()=>{stopped=true;try{peer&&peer.destroy()}catch(e){}};open();REDRAW&&REDRAW()};
+ // through the relay: one secure web connection to it; each student is an address there, and looks to the game like a direct link
+ const relay=()=>{HN.path='relay';let ws=null,stopped=false,ping=null,again=null,everOk=false,fails=0;const conns=new Map();
+  const mk=id=>{const h={},c={open:true,_h:h,on(e,f){h[e]=f},send(o){try{c.open&&ws&&ws.readyState===1&&ws.send(JSON.stringify({to:id,data:o}))}catch(e){}},
+    close(){if(!c.open)return;c.open=false;conns.delete(id);try{ws&&ws.readyState===1&&ws.send(JSON.stringify({t:'kick',to:id}))}catch(e){}h.close&&h.close()}};conns.set(id,c);GAME.addConn(c);return c};
+  const dropAll=()=>{for(const c of [...conns.values()]){c.open=false;c._h.close&&c._h.close()}conns.clear()};
+  const open=()=>{if(stopped)return;clearTimeout(again);try{if(ws){ws.onclose=null;ws.close()}}catch(e){}HN.open=false;let w;try{w=ws=new WebSocket(relayWs(d.code,'host'))}catch(e){again=setTimeout(open,3000);return}
+   w.onopen=()=>{try{w.send(JSON.stringify({t:'claim',key:d.key}))}catch(e){}};
+   w.onmessage=e=>{if(w!==ws||e.data==='pong')return;let m;try{m=JSON.parse(e.data)}catch(x){return}
+    if(m.t==='ok'){retry=0;fails=0;everOk=true;HN.open=true;HN.err='';connState(true);dropAll();(m.players||[]).forEach(mk);clearInterval(ping);ping=setInterval(()=>{try{w.readyState===1&&w.send('ping')}catch(x){}},25000);GAME.pushHost();return}
+    if(m.t==='open'){conns.has(m.id)||mk(m.id);return}
+    if(m.t==='close'){const c=conns.get(m.id);if(c){c.open=false;conns.delete(m.id);c._h.close&&c._h.close()}return}
+    if(typeof m.from==='string'){const c=conns.get(m.from)||mk(m.from);c._h.data&&c._h.data(m.data)}};
+   w.onclose=e=>{if(w!==ws||stopped)return;clearInterval(ping);HN.open=false;dropAll();
+    if(e.code===4403){stopped=true;if(empty()){newHost();return}HN.err='Another computer is hosting a game with this code. Start a new game.';connState(true);REDRAW&&REDRAW();return}   // someone else has this code: a new game takes another
+    if(e.code===4000){stopped=true;HN.err='This game is now open in another tab or window. Carry on there, or reload this page to bring it back here.';connState(true);REDRAW&&REDRAW();return}
+    connState(false);REDRAW&&REDRAW();
+    if(!everOk&&++fails>=3){stopped=true;d.via='direct';store.set('xl-host',d);direct();return}   // the relay answered but its connection will not open (or it has gone): this game goes the direct way
+    again=setTimeout(open,Math.min(8000,1000*++retry))}};
+  HN.reopen=()=>{if(!stopped&&(!ws||ws.readyState>1))open()};HN.stop=()=>{stopped=true;clearTimeout(again);clearInterval(ping);try{if(ws){ws.onclose=null;ws.close()}}catch(e){}};open();REDRAW&&REDRAW()};
+ GAME.pushHost();
+ if(d.via==='relay'&&d.key)return relay();if(d.via==='direct')return direct();
+ relayAsk('health').then(r=>{if(run!==HN.run||!HN.host)return;d.via=r&&r.ok?'relay':'direct';if(d.via==='relay')d.key=rid(24);store.set('xl-host',d);d.via==='relay'?relay():direct()})}   // the relay if it answers, otherwise the direct way: decided once for a game
 function toast(t){$('#live').textContent=t;const e=$('#herr');if(e){e.textContent=t;setTimeout(()=>e.textContent='',4000)}}
 function announce(m){const n=m.called.length;LB.start=Object.fromEntries((LB.shown||[]).map((p,i)=>[p.id,i]));speak(m.last[0]+'. '+m.last.slice(1));tone(784,.12);tone(1046,.25,.12);overlay(`Square ${n} of 49${m.chosen.includes(m.last)?' · chosen':''}`,m.last,'',3500)}
 function lbHtml(b,cap){return `<ol class="g-lb${b.length>12&&cap>12?' g-lb-2':''}">${b.slice(0,cap).map((p,i)=>{const was=LB.start?LB.start[p.id]:undefined,mv=was===undefined?0:was-i;
@@ -408,37 +442,45 @@ function podium(b,key){return `<div class="g-podium">${[1,0,2].map(i=>b[i]?`<div
 function endHtml(b){return `<p class="g-kick">Final scores</p><h2 class="g-over">${b[0]?esc(b[0].name)+' wins!':'Game over!'}</h2>${podium(b,'total')}<div class="g-ctrl"><button class="g-btn g-btn-big" id="again">Play again with the same class</button></div><p class="g-small g-centre">Same students, new grids, scores back to zero. Nobody needs to join again.</p>`}
 // ---------------------------------------------------------------- STUDENT
 let ME=null,code=null,sel=null,draft={},seenNews=0;
-// getting through to the teacher's computer: three stages, each with a time limit, a few fresh tries, then a plain explanation. Never an endless "Joining…".
-const STAGES={find:['Finding the game…',10000],dial:["Connecting to the teacher's computer…",12000],grid:['Getting your grid…',10000]},TRIES=3;
-const ADVICE=`<ol class="g-advice"><li><b>Check the code</b> on the board.</li><li>Ask your teacher to <b>keep the game page open and in front</b> on their computer.</li><li>If you are on school Wi-Fi, <b>try mobile data</b>, or the other way round: some networks block the direct link between devices.</li></ol>`;
+// getting through to the teacher's computer: through the relay when the game is there, directly otherwise. Three stages, each with a time limit, a few fresh tries, then a plain explanation. Never an endless "Joining…".
+const STAGES={find:['Finding the game…',10000],dial:["Connecting to the teacher's computer…",12000],grid:['Getting your grid…',10000],away:["The teacher's page is not connected just now. Waiting for it…",45000]},TRIES=3;
+const AWAY="The teacher's page is not connected. Waiting for it…";
+const ADVICE=`<ol class="g-advice"><li><b>Check the code</b> on the board.</li><li>Ask your teacher to <b>keep the game page open and in front</b> on their computer.</li><li>If you are on school Wi-Fi, <b>try mobile data</b>, or the other way round: some networks block the game's connection.</li></ol>`;
 let JOIN=null;
-document.addEventListener('visibilitychange',()=>{const J=JOIN;if(J&&!J.stopped&&!document.hidden&&J.stage==='in'&&J.conn&&!J.conn.open)J.fail('drop')});   // a phone coming back from sleep checks its link at once
+document.addEventListener('visibilitychange',()=>{const J=JOIN;if(J&&!J.stopped&&!document.hidden&&J.stage==='in'&&((J.conn&&!J.conn.open)||(J.ws&&J.ws.readyState>1)))J.fail('drop')});   // a phone coming back from sleep checks its link at once
 function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim();if(c.length!==6){$('#jerr').textContent='The game code has 6 digits.';return}if(n.length<2){$('#jerr').textContent='Type your first name.';return}
- code=c;try{history.replaceState(null,'','?code='+c+(PS?'&ps='+PS:'')+(new URLSearchParams(location.search).get('ice')?'&ice=none':''))}catch(e){}
+ code=c;try{history.replaceState(null,'','?code='+c+KEEP+(new URLSearchParams(location.search).get('ice')?'&ice=none':''))}catch(e){}
  playing(true);stReset(true);ME=null;REDRAW=()=>ME&&drawPupil();if(JOIN)JOIN.stop();
- const J=JOIN={n:0,gen:0,stage:'',timer:null,wait:null,stopped:false,conn:null,unavail:0,facts:{service:'not reached',teacher:'not found yet',link:'not tried',ice:''}};
+ const J=JOIN={n:0,gen:0,stage:'',timer:null,wait:null,stopped:false,conn:null,ws:null,ping:null,path:null,fell:false,unavail:0,away:false,facts:{relay:'not tried',service:'not tried',teacher:'not found yet',link:'not tried',ice:''}};
  const toks=()=>store.get('xl-tok')||{},forget=()=>{const a=toks();delete a[c];store.set('xl-tok',a)};let tokTried=false;
  const hello=()=>{const t=toks()[c];tokTried=!!t;return t?{t:'join',token:t}:{t:'join',name:n}};
- const shut=()=>{J.gen++;clearTimeout(J.timer);clearTimeout(J.wait);try{J.conn&&J.conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}J.conn=null};
+ const shut=()=>{J.gen++;clearTimeout(J.timer);clearTimeout(J.wait);clearInterval(J.ping);try{J.conn&&J.conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}try{if(J.ws){J.ws.onclose=null;J.ws.close()}}catch(e){}J.conn=J.ws=null};
  const back=msg=>{J.stop();home(msg||'','student');if(n!=='(rejoining)'&&$('#jn'))$('#jn').value=n};
- J.stop=()=>{J.stopped=true;shut();connState(true)};
- const order=Object.keys(STAGES);
+ J.stop=()=>{J.stopped=true;shut();connState(true);$('#conn').textContent='Reconnecting…'};
+ const order=['find','dial','grid'],max=()=>ME?TRIES+2:J.path==='relay'?2:TRIES;
  const sheet=()=>{if(J.stopped)return;
-  if(ME){$('#conn').textContent=`Reconnecting… try ${Math.max(1,J.n)} of ${TRIES+2}`;connState(false);return}        // in a game: the grid stays, a small tag says what is happening
+  if(ME){$('#conn').textContent=J.away?AWAY:`Reconnecting… try ${Math.max(1,J.n)} of ${max()}`;connState(false);return}        // in a game: the grid stays, a small tag says what is happening
+  const at=J.stage==='away'?'dial':J.stage;
   $('#app').innerHTML=`<div class="g-narrow"><section class="g-sheet g-green g-joining" role="status"><p class="g-kick">Joining game ${esc(spaced(c))}</p>
-   <ol class="g-stages">${order.map(k=>`<li class="${k===J.stage?'now':order.indexOf(k)<order.indexOf(J.stage)?'done':''}">${STAGES[k][0]}</li>`).join('')}</ol>
-   <p class="g-small">${J.n>1?`<b>Try ${J.n} of ${TRIES}.</b> `:''}This usually takes a few seconds.</p><button class="g-link" id="jstop">Change the code or name</button></section></div>`;
+   <ol class="g-stages">${order.map(k=>`<li class="${k===at?'now':order.indexOf(k)<order.indexOf(at)?'done':''}">${STAGES[k==='dial'&&J.stage==='away'?'away':k][0]}</li>`).join('')}</ol>
+   <p class="g-small">${J.n>1?`<b>Try ${J.n} of ${max()}.</b> `:''}${J.stage==='away'?'Your teacher needs to have the game page open.':J.fell?'Trying a direct connection instead.':J.path==='relay'?`Connecting through ${esc(RH)}.`:'This usually takes a few seconds.'}</p><button class="g-link" id="jstop">Change the code or name</button></section></div>`;
   $('#jstop').onclick=()=>back()};
- const stage=s=>{J.stage=s;clearTimeout(J.timer);J.timer=setTimeout(()=>fail(s==='find'?'service':s==='dial'?'link':'answer'),STAGES[s][1]);sheet()};
+ const stage=s=>{J.stage=s;clearTimeout(J.timer);J.timer=setTimeout(()=>fail(s==='find'?'service':s==='dial'?'link':s==='away'?'away':'answer'),STAGES[s][1]);sheet()};
  const fail=why=>{if(J.stopped)return;const f=J.facts;try{const pc=J.conn&&J.conn.peerConnection;if(pc)f.ice=pc.iceConnectionState}catch(e){}
-  if(why==='service')f.service='not reached';if(why==='link'||why==='ice'){f.link='failed';if(f.teacher!=='not found')f.teacher='found'}if(why==='answer')f.link='open, but no answer';if(why==='drop')f.link='dropped';
-  shut();if(ME)sheet();if(J.n<(ME?TRIES+2:TRIES))J.wait=setTimeout(attempt,ME?Math.min(5000,900*(J.n+1)):700);else giveUp()};
+  if(J.path==='relay')f.relay={link:'game found, but the connection failed',answer:"connected, but no answer from the teacher's page",away:"connected, but the teacher's page is not",drop:'connected, then dropped',service:'not reached'}[why]||f.relay;
+  else{if(why==='service')f.service='not reached';if(why==='link'||why==='ice'){f.link='failed';if(f.teacher!=='not found')f.teacher='found'}if(why==='answer')f.link='open, but no answer';if(why==='drop')f.link='dropped'}
+  shut();J.away=false;if(ME)sheet();
+  if(J.n<max())J.wait=setTimeout(attempt,ME?Math.min(5000,900*(J.n+1)):700);
+  else if(J.path==='relay'&&!J.fell&&!ME){J.fell=true;J.path='direct';J.n=0;attempt()}          // the relay way failed: one go at the direct way before giving up
+  else giveUp()};
  J.fail=fail;
- const giveUp=()=>{const was=!!ME,f=J.facts;J.stop();unmodal();ME=null;$('#stage').classList.remove('show');
+ const giveUp=()=>{const was=!!ME,f=J.facts,tries=`${J.n} ${J.n===1?'try':'tries'}`;J.stop();unmodal();ME=null;$('#stage').classList.remove('show');
+  const direct=f.service==='not tried'?'':`direct: game service: ${f.service} · teacher's computer: ${f.teacher} · direct link: ${f.link}${f.ice?' (ice: '+esc(f.ice)+')':''}`;
+  const diag=[RELAY_ON?`through ${esc(RH)}: ${f.relay}`:'',direct].filter(Boolean).join(' · ')+` (${tries})`;
   $('#app').innerHTML=`<div class="g-narrow"><section class="g-sheet g-red g-cant" role="alert"><p class="g-kick">${was?'Connection lost':'Could not join'}</p><h2>${was?"We lost the link to the teacher's computer":"We could not get through to the teacher's computer"}</h2>
    ${was?"<p>Your grid and your score are safe on the teacher's computer. Try again to carry on.</p>":''}${ADVICE}
    <div class="g-ctrl g-left"><button class="g-btn g-btn-green g-btn-big" id="jretry">Try again</button><button class="g-btn" id="jback">Change the code or name</button></div>
-   <p class="g-diag">For your teacher or IT: game service: ${f.service} · teacher's computer: ${f.teacher} · direct link: ${f.link} (${f.ice?'ice: '+esc(f.ice)+', ':''}${J.n} ${J.n===1?'try':'tries'})</p></section></div>`;
+   <p class="g-diag">For your teacher or IT: ${diag}</p></section></div>`;
   $('#jretry').onclick=()=>{home('','student');$('#jc').value=c;$('#jn').value=n;join()};$('#jback').onclick=()=>back();$('#jretry').focus()};
  const handler=m=>{
   if(m.t==='error'){
@@ -446,18 +488,32 @@ function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim()
    if(!ME)back(m.msg);else $('#live').textContent=m.msg;return}
   if(m.t==='joined'){const all=toks();all[c]=m.token;store.set('xl-tok',all);return}
   if(m.t==='gone'){forget();back('You were removed from the game. Join again with your real first name.');return}
-  if(m.t==='me'){clearTimeout(J.timer);J.stage='in';J.n=0;J.unavail=0;connState(true);$('#conn').textContent='Reconnecting…';
+  if(m.t==='me'){clearTimeout(J.timer);J.stage='in';J.n=0;J.unavail=0;J.away=false;connState(true);$('#conn').textContent='Reconnecting…';
    const prev=ME;ME=m;if(prev&&m.last&&m.last!==prev.last)pupilAnnounce(m);if(prev&&prev.phase==='end'&&m.phase==='lobby'){draft={};sel=null;stReset(true);ST.primed=true}stageFeed(m.events);drawPupil();if(m.phase==='end'&&prev&&prev.phase!=='end')confetti()}};
+ // through the relay: one ordinary secure web connection; the relay says whether the teacher's page is there
+ const dialRelay=g=>{const live=()=>g===J.gen&&!J.stopped;stage('dial');let ws;try{ws=J.ws=new WebSocket(relayWs(c,'player'))}catch(e){return fail('link')}
+  send=o=>{try{ws.readyState===1&&ws.send(JSON.stringify({data:o}))}catch(e){}};
+  J.ping=setInterval(()=>{try{ws.readyState===1&&ws.send('ping')}catch(e){}},25000);
+  ws.onmessage=e=>{if(!live()||e.data==='pong')return;let m;try{m=JSON.parse(e.data)}catch(x){return}
+   if(m.t==='hello'||m.t==='host'){const on=m.t==='hello'?m.host:m.on;J.facts.relay=on?'connected':"connected, but the teacher's page is not";
+    if(on){J.away=false;if(ME){$('#conn').textContent='Reconnecting…';clearTimeout(J.timer);J.timer=setTimeout(()=>fail('answer'),STAGES.grid[1])}else stage('grid');send(hello())}
+    else{J.away=true;if(ME){clearTimeout(J.timer);sheet()}else stage('away')}return}
+   if('data' in m)handler(m.data)};
+  ws.onclose=()=>{if(live())fail(J.stage==='dial'?'link':'drop')}};
  const dial=p=>{const g=J.gen,live=()=>g===J.gen&&!J.stopped;stage('dial');const cn=J.conn=p.connect(PID(c),{reliable:true});send=o=>{try{cn.open&&cn.send(o)}catch(e){}};
   cn.on('open',()=>{if(!live())return;J.facts.link='open';J.facts.teacher='found';stage('grid');cn.send(hello())});
   cn.on('data',m=>{if(live())handler(m)});
   cn.on('close',()=>{if(live())fail(J.stage==='dial'?'link':'drop')});cn.on('error',()=>{if(live())fail(J.stage==='dial'?'link':'drop')});
   const pc=cn.peerConnection;if(pc&&pc.addEventListener){const chk=()=>{if(!live())return;J.facts.ice=pc.iceConnectionState;if(pc.iceConnectionState==='failed'||pc.connectionState==='failed')fail(J.stage==='dial'?'ice':'drop')};   // the browser says the direct link failed: no need to wait out the timer
    pc.addEventListener('iceconnectionstatechange',chk);pc.addEventListener('connectionstatechange',chk)}};
- const attempt=()=>{if(J.stopped)return;shut();J.n++;const g=J.gen,live=()=>g===J.gen&&!J.stopped;stage('find');let p;try{p=peer=new Peer(peerOpt())}catch(e){return fail('service')}   // a fresh Peer on every try
+ const attempt=async()=>{if(J.stopped)return;shut();J.n++;const g=J.gen,live=()=>g===J.gen&&!J.stopped;stage('find');
+  if(!J.path){const r=await relayAsk(c);if(!live())return;J.facts.relay=!RELAY_ON?'switched off':r?(r.host?'game found':'no game there'):'not reached';J.path=r&&r.host?'relay':'direct'}   // is this game on the relay? Asked once; the answer decides the way in
+  if(J.path==='relay')return dialRelay(g);
+  if(J.facts.service==='not tried')J.facts.service='not reached';
+  let p;try{p=peer=new Peer(peerOpt())}catch(e){return fail('service')}   // a fresh Peer on every try
   p.on('open',()=>{if(!live())return;J.facts.service='reached';dial(p)});p.on('disconnected',()=>{if(live())try{p.reconnect()}catch(e){}});
   p.on('error',e=>{if(!live())return;
-   if(e.type==='peer-unavailable'){J.facts.teacher='not found';if(!ME&&++J.unavail>=2)return back('No game with that code is running. Check the code on the board.');   // asked twice, a moment apart, in case the teacher's page was only reloading
+   if(e.type==='peer-unavailable'){J.facts.teacher='not found';if(J.fell)return fail('nobody');if(!ME&&++J.unavail>=2)return back('No game with that code is running. Check the code on the board.');   // asked twice, a moment apart, in case the teacher's page was only reloading
     shut();if(!ME)J.n--;else sheet();if(ME&&J.n>=TRIES+2)return giveUp();J.wait=setTimeout(attempt,2500);return}
    if(['network','server-error','socket-error','socket-closed','browser-incompatible','webrtc'].includes(e.type))fail(J.stage==='find'?'service':J.stage==='dial'?'link':'drop')})};
  attempt()}
