@@ -447,3 +447,5 @@ button.g-act:hover { background: var(--head); }
 details.g-net summary { cursor: pointer; } details.g-net ul { margin: .5rem 0 .2rem 1.2rem; font-weight: 400; font-size: .9rem; } details.g-net li { padding: .15rem 0; }
 .g-keep { text-align: center; font-size: .9rem; font-weight: 600; color: var(--ink); margin-top: .5rem; }
 @media (prefers-reduced-motion: reduce) { .g-stages li.now::before { animation: none !important; } }
+
+.g-via { display: block; font-weight: 400; color: var(--text); font-size: .88rem; }
