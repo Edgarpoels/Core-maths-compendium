@@ -1,0 +1,59 @@
+/* DNEP Board (stage 2, 8 Dec 2026): the Maths panel (maths.js). Same chrome as the board's #tray: dark panel, 4px corners,
+ * no shadows, 44px targets, amber for what is chosen. */
+#mpanel { position: fixed; z-index: 31; background: var(--chrome); border: 1px solid var(--chrome-edge); border-radius: 4px; width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 90px); display: flex; flex-direction: column; color: var(--chrome-ink); font-family: var(--font); }
+#mpanel[hidden] { display: none; }
+.mp-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--chrome-edge); flex: none; }
+.mp-tab { flex: 1 1 auto; min-height: 48px; border: 0; background: transparent; color: var(--chrome-dim); font: inherit; font-size: 13.5px; padding: 4px 8px; border-radius: 4px 4px 0 0; }
+.mp-tab:hover { color: var(--chrome-ink); background: var(--chrome-2); }
+.mp-tab[aria-selected="true"] { color: var(--chrome-ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--amber); }
+.mp-x { flex: none; min-width: 48px; border: 0; border-left: 1px solid var(--chrome-edge); background: transparent; color: var(--chrome-ink); font-size: 24px; line-height: 1; }
+.mp-x:hover { background: var(--chrome-2); }
+.mp-body { overflow: auto; padding: 12px 14px 14px; overscroll-behavior: contain; }
+#mpanel h3 { font-size: 12.5px; font-weight: 600; color: var(--chrome-dim); margin: 14px 0 6px; letter-spacing: .02em; }
+#mpanel .mp-body > h3:first-child, #mpanel .mp-edit > h3:first-child { margin-top: 0; }
+.mp-edit { border-left: 3px solid var(--amber); padding: 2px 0 10px 11px; margin: 0 0 6px -2px; border-bottom: 1px solid var(--chrome-edge); }
+.mp-edit h3:first-child { color: var(--chrome-ink); font-size: 13.5px; }
+
+.mp-in { min-height: 44px; min-width: 0; width: 100%; box-sizing: border-box; border: 1px solid var(--chrome-edge); background: #fff; color: var(--paper-ink); border-radius: 4px; padding: 0 10px; font: inherit; font-size: 16px; }
+.mp-in:focus { outline: 3px solid var(--amber); outline-offset: 0; }
+.mp-in::placeholder { color: #7E8A83; }
+.mp-ranges { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 8px; align-items: center; font-size: 13.5px; color: var(--chrome-dim); }
+.mp-ranges .mp-in { font-variant-numeric: tabular-nums; }
+.mp-err { color: #FFC2A1; font-size: 13px; margin: 3px 0 6px; line-height: 1.35; min-height: 0; }
+.mp-err:empty { margin: 0; }
+
+.mp-fn { display: flex; gap: 6px; align-items: center; margin: 0 0 4px; }
+.mp-fn .mp-in { flex: 1; }
+.mp-col { flex: none; width: 44px; height: 44px; border-radius: 4px; border: 2px solid var(--chrome-ink); padding: 0; }
+.mp-new { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--chrome-dim); color: var(--chrome-dim); font-size: 22px; box-sizing: border-box; }
+.mp-del { flex: none; width: 44px; height: 44px; border: 1px solid var(--chrome-edge); background: var(--chrome-2); color: var(--chrome-ink); border-radius: 4px; display: flex; align-items: center; justify-content: center; padding: 0; }
+.mp-del:hover { border-color: var(--chrome-dim); }
+.mp-del svg.ic { width: 20px; height: 20px; }
+.mp-chips { margin-top: 6px; }
+.mp-chips .opt { font-size: 14px; padding: 6px 9px; }
+
+.mp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mp-grid2 .opt { font-size: 13.5px; text-align: left; line-height: 1.25; }
+.mp-grid2 canvas { width: 40px; height: 30px; flex: none; }
+.mp-shapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mp-shapes .opt { flex-direction: column; gap: 3px; font-size: 11.5px; line-height: 1.15; padding: 6px 2px 5px; justify-content: center; text-align: center; }
+.mp-shapes canvas { width: 46px; height: 36px; display: block; }
+
+.mp-sides { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 4px 6px; align-items: center; margin-top: 8px; }
+.mp-sides .wide2 { grid-column: span 2; justify-content: center; }
+.mp-name { font-size: 13.5px; font-weight: 600; color: var(--chrome-ink); }
+.mp-mark { min-width: 56px; justify-content: center; font-size: 17px; letter-spacing: 2px; padding: 4px 8px; }
+.mp-mark.wide2 { font-size: 13.5px; letter-spacing: 0; }
+.mp-dim { font-size: 12px; color: var(--chrome-dim); letter-spacing: 0; }
+.mp-lab { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; margin-top: 8px; font-size: 13.5px; color: var(--chrome-dim); }
+.mp-labs { display: grid; grid-template-columns: minmax(90px, auto) 1fr; gap: 6px 8px; align-items: center; }
+.mp-name2 { font-size: 13.5px; color: var(--chrome-ink); }
+.mp-count { min-width: 76px; text-align: center; font-size: 14px; }
+.mp-sw .sw { width: 44px; height: 44px; }
+.mp-manip:empty { min-height: 60px; }
+
+@media (max-width: 480px) {
+  .mp-tab { font-size: 12.5px; padding: 4px 4px; }
+  .mp-shapes { grid-template-columns: repeat(3, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { #mpanel * { transition: none !important; } }

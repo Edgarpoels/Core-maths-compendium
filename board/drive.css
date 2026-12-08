@@ -1,0 +1,31 @@
+/* DNEP Board stage 2: the "Open from Google Drive" panel, the charts offer and the crop bar (drive.js, crop.js).
+ * The board's own patterns (board.css #tray, .opt, .menu, .row, h3, .tray-note): dark chrome, 4px corners, no shadows. */
+.dnep-drive { position: fixed; z-index: 31; background: var(--chrome); border: 1px solid var(--chrome-edge); border-radius: 4px; padding: 12px 14px 16px; width: min(560px, calc(100vw - 16px)); max-height: calc(100vh - 24px); overflow: auto; color: var(--chrome-ink); }
+.dnep-drive[hidden] { display: none; }
+.dnep-drive .dd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--chrome-edge); margin: 0 0 4px; padding-bottom: 6px; }
+.dnep-drive h2 { font-size: 17px; font-weight: 600; margin: 0; }
+.dnep-drive .dd-x { min-height: 44px; padding: 0 2px; color: var(--chrome-dim); }
+.dnep-drive h3 { font-size: 12.5px; font-weight: 600; color: var(--chrome-dim); margin: 16px 0 6px; letter-spacing: .02em; }
+.dnep-drive .row { margin-top: 6px; }
+.dnep-drive a.opt { text-decoration: none; }
+.dnep-drive .dd-list { max-height: 264px; overflow: auto; }
+.dnep-drive .dd-file { flex: none; text-align: left; min-height: 52px; width: 100%; }
+.dnep-drive .row .opt.wide { flex: 1 1 auto; }
+.dnep-drive .dd-ic { flex: none; width: 34px; height: 34px; border-radius: 3px; border: 1px solid var(--chrome-edge); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .03em; color: var(--chrome-dim); background: var(--chrome); }
+.dnep-drive .dd-t { display: flex; flex-direction: column; min-width: 0; }
+.dnep-drive .dd-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dnep-drive .dd-s { font-size: 12.5px; color: var(--chrome-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dnep-drive .dd-warn { color: #F2C66D; }
+
+.dnep-drive-offer { position: absolute; left: 8px; bottom: 52px; z-index: 6; max-width: min(520px, calc(100% - 16px)); background: var(--chrome); border: 1px solid var(--chrome-edge); border-left: 4px solid var(--amber); border-radius: 4px; padding: 8px 12px 10px; font-size: 14px; }
+.dnep-drive-offer[hidden] { display: none; }
+.dnep-drive-offer p { margin: 0 0 6px; line-height: 1.4; color: var(--chrome-ink); }
+.dnep-drive-offer .textlink { color: var(--chrome-dim); }
+
+.dnep-crop-bar { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 10px; background: var(--chrome); border: 1px solid var(--chrome-edge); border-left: 4px solid #0072B2; border-radius: 4px; padding: 4px 4px 4px 12px; font-size: 14px; max-width: calc(100% - 24px); }
+.dnep-crop-bar[hidden] { display: none; }
+.dnep-crop-bar span { color: var(--chrome-ink); }
+.dnep-crop-bar button { min-height: 44px; min-width: 44px; border: 0; background: var(--chrome-2); border-radius: 3px; padding: 0 14px; color: var(--chrome-ink); }
+.dnep-crop-bar button:hover { background: var(--chrome-3); }
+.pane canvas.livec[data-tool="crop"] { cursor: crosshair; }
+@media (max-width: 560px) { .dnep-crop-bar span { font-size: 13px; } }

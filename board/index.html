@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!-- Made by tools/board-export.mjs from the DNEP Board. Change the board in DNEP, then run the export again. -->
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Board · DNEP</title>
+  <link rel="stylesheet" href="../board/board.css">
+  <link rel="stylesheet" href="../board/instruments.css">
+  <link rel="stylesheet" href="../board/manip.css">
+  <link rel="stylesheet" href="../board/drive.css">
+  <link rel="stylesheet" href="../board/maths.css">
+  <link rel="stylesheet" href="../board/record.css">
+</head>
+<body>
+<!-- DNEP Board (stage 1, 7 Dec 2026): a whiteboard for teaching from the lesson's own files. Opened in its own tab from
+     My week ("Teach on the board"), a file's board icon, or on its own. Addresses: /board/ (blank),
+     /board/?lesson=<class>&key=<lesson> (a lesson's files), /board/?src=<url>&name=<label> (repeatable), plus &cls= or
+     &classId= for the names wheel. Everything the teacher draws stays on this computer (IndexedDB) until they save it. -->
+<div id="app" class="dock-bottom">
+  <div id="work">
+    <main id="stage" aria-label="The board">
+      <div id="panes">
+        <div class="pane" id="pane-main"><canvas class="bgc" aria-hidden="true"></canvas><canvas class="livec" role="img" aria-label="The page: draw here"></canvas><div class="ovl"></div></div>
+        <div class="pane" id="pane-work" hidden><canvas class="bgc" aria-hidden="true"></canvas><canvas class="livec" role="img" aria-label="The working page: draw here"></canvas><div class="ovl"></div><span class="pane-label">Working page</span></div>
+      </div>
+      <div id="zoombar" class="strip" role="group" aria-label="Zoom">
+        <button type="button" data-z="out" aria-label="Zoom out"></button>
+        <button type="button" data-z="fit" class="zpct" aria-label="Zoom: fit the page">100%</button>
+        <button type="button" data-z="in" aria-label="Zoom in"></button>
+        <button type="button" data-z="page" class="wide">Fit page</button>
+        <button type="button" data-z="width" class="wide">Fit width</button>
+      </div>
+      <div id="topbar" class="strip" role="group" aria-label="Pages and board">
+        <button type="button" id="pgnum" aria-label="Show all pages">Page 1 of 1</button>
+        <button type="button" data-top="sorter" aria-label="All pages"></button>
+        <button type="button" data-top="full" aria-label="Full screen"></button>
+        <button type="button" data-top="save" aria-label="Save"></button>
+        <button type="button" data-top="close" aria-label="Close the board"></button>
+      </div>
+      <div id="spot" hidden><canvas></canvas>
+        <div class="spotbar" role="group" aria-label="Spotlight">
+          <button type="button" data-spot="circle">Circle</button><button type="button" data-spot="rect">Rectangle</button><button type="button" data-spot="close">Close spotlight</button>
+        </div>
+      </div>
+      <div id="msg" hidden></div>
+      <div id="loading" hidden role="status" aria-live="polite"><span id="loading-t">Opening…</span><i><b></b></i></div>
+      <div id="notice" hidden></div>
+      <div id="drop" hidden><span>Drop the file to open it on the board</span></div>
+    </main>
+    <section id="notes" hidden aria-label="Teacher notes">
+      <button type="button" id="notes-t" aria-expanded="false"><span class="nt-h">Teacher notes</span> <span class="nt-s">for you, not the class: tap to show</span></button>
+      <div id="notes-b" hidden></div>
+    </section>
+  </div>
+  <nav id="toolbar" aria-label="Board tools"></nav>
+</div>
+<div id="tray" hidden role="dialog" aria-label="Tool settings"></div>
+<div id="selbar" hidden role="toolbar" aria-label="What is selected"></div>
+<div id="lens" hidden><canvas aria-label="Magnifier: drag to move"></canvas><div class="lensbar"><button type="button" data-lens="more">×2</button><button type="button" data-lens="close">Close</button></div></div>
+<aside id="sorter" hidden aria-label="All pages"></aside>
+<div id="dialog" hidden role="dialog" aria-modal="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file" hidden multiple accept=".pdf,.pptx,image/*,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation">
+
+<script>window.DNEP_BOARD_STANDALONE = true; window.DNEP_BOARD_HOME = "../board.html";</script>
+<script src="../board/loaders.js"></script>
+<script src="../board/widgets.js"></script>
+<script src="../shared/names-wheel.js"></script>
+<script src="../board/geom.js"></script>
+<script src="../board/store.js"></script>
+<script src="../board/core.js"></script>
+<script src="../board/tools.js"></script>
+<script src="../board/instruments.js"></script>
+<script src="../board/maths.js"></script>
+<script src="../board/manip.js"></script>
+<script src="../board/crop.js"></script>
+<script src="../board/classroom.js"></script>
+<script src="../board/stats.js"></script>
+<script src="../board/record.js"></script>
+<script src="../board/board.js"></script>
+</body>
+</html>

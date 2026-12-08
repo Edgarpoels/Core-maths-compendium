@@ -1,0 +1,23 @@
+/* DNEP board: free fonts with the same letter widths as the Microsoft fonts PowerPoint uses, so slides wrap as they do
+   in PowerPoint. Carlito = Calibri, Caladea = Cambria, Liberation Sans/Serif/Mono = Arial/Times New Roman/Courier New.
+   All SIL Open Font License 1.1: see /vendor/fonts/README.txt. Loaded by board/loaders.js when a PowerPoint is opened. */
+@font-face { font-family: 'Carlito'; src: url('../vendor/fonts/Carlito-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Carlito'; src: url('../vendor/fonts/Carlito-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Carlito'; src: url('../vendor/fonts/Carlito-Italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Carlito'; src: url('../vendor/fonts/Carlito-BoldItalic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Caladea'; src: url('../vendor/fonts/Caladea-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Caladea'; src: url('../vendor/fonts/Caladea-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Caladea'; src: url('../vendor/fonts/Caladea-Italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Caladea'; src: url('../vendor/fonts/Caladea-BoldItalic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Liberation Sans'; src: url('../vendor/fonts/LiberationSans-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Liberation Sans'; src: url('../vendor/fonts/LiberationSans-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Liberation Sans'; src: url('../vendor/fonts/LiberationSans-Italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Liberation Sans'; src: url('../vendor/fonts/LiberationSans-BoldItalic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Liberation Serif'; src: url('../vendor/fonts/LiberationSerif-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Liberation Serif'; src: url('../vendor/fonts/LiberationSerif-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Liberation Serif'; src: url('../vendor/fonts/LiberationSerif-Italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Liberation Serif'; src: url('../vendor/fonts/LiberationSerif-BoldItalic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Liberation Mono'; src: url('../vendor/fonts/LiberationMono-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Liberation Mono'; src: url('../vendor/fonts/LiberationMono-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Liberation Mono'; src: url('../vendor/fonts/LiberationMono-Italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Liberation Mono'; src: url('../vendor/fonts/LiberationMono-BoldItalic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
