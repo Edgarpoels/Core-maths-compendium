@@ -98,7 +98,7 @@ class Game {
         if (g.chooser) return this.send(ws, { t: 'error', msg: 'A student is choosing the next square (Carve the Turkey).' });
         const left = REFS.filter(r => !g.called.includes(r)); if (!left.length) return;
         const ref = m.ref && left.includes(m.ref) ? m.ref : left[crypto.getRandomValues(new Uint32Array(1))[0] % left.length];
-        return this.call(ref, !!m.ref);
+        return this.call(ref, !!m.ref && !m.roll);   // roll: the teacher's board rolled it (the roll lands on a square it picked), not chosen
       }
       if (m.t === 'skipwait') { for (const pid of Object.keys(g.pending)) this.autoAct(pid); if (g.chooser) { this.feed(`${g.players[g.chooser]?.name || 'A student'} ran out of time to choose`, ''); g.chooser = null; } return this.pushAll(); }
       if (m.t === 'end') { g.phase = 'end'; this.finish(); return this.pushAll(); }
@@ -123,7 +123,8 @@ class Game {
     this.feed(`Square ${g.called.length}: ${ref}${by ? ' (chosen by ' + by + ')' : chosen ? ' (chosen)' : ''}`, 'call');
     g.events = g.events.filter(e => e.n > g.called.length - 3); this.money = {};
     for (const pid of Object.keys(g.players)) this.resolve(pid, ref, false);
-    g.rounds = [...g.rounds, { n: g.called.length, ref, by: by || null, money: this.money }].slice(-3); this.money = null;
+    const got = Object.fromEntries(Object.entries(g.players).filter(([, p]) => p.grid && !p.kicked).map(([id, p]) => [id, p.grid[ref]]));   // what each student found there: the teacher's screen shows it (never sent to students)
+    g.rounds = [...g.rounds, { n: g.called.length, ref, by: by || null, money: this.money, got }].slice(-3); this.money = null;
     if (g.called.length === 49 && !Object.keys(g.pending).length) { g.phase = 'end'; this.finish(); }
     this.pushAll();
   }
@@ -288,9 +289,9 @@ function sceneHtml(e){const A=e.actor.id,T=e.target&&e.target.id,b=e.before||{},
  if(T){right=card('t',esc(e.target.name),'Running total',num(T,'score'));
   if(!bl){if(e.kind==='hug')chips=[['lr','1,000']];else if(e.kind==='thief'&&e.amount)chips=[[r?'lr':'rl',f(e.amount)]];else if(e.kind==='swap')chips=[['lr',f(num(A,'score')[0])],['rl',f(num(T,'score')[0])]]}}
  else if(e.kind==='bank'){right=card('t','🐷 Bank','Safe until the end',num(A,'bank'));if(e.amount)chips=[['lr',f(e.amount)]]}
- const left=e.kind==='jumper'||e.kind==='ice'?`<div class="sc-p sc-a"><b class="sc-name">${esc(e.actor.name)}</b><span class="sc-lab">${e.kind==='jumper'?'is shielded from the next attack':'will send the next attack back'}</span></div>`:card('a',esc(e.actor.name),'Running total',num(A,'score'));
+ const left=e.kind==='jumper'||e.kind==='ice'?`<div class="sc-p sc-a"><span class="sc-fx fx-${e.kind}" aria-hidden="true">${e.kind==='jumper'?'<i>🧶</i>':'<i>❄️</i><i>❄️</i><i>❄️</i><i>❄️</i>'}</span><b class="sc-name">${esc(e.actor.name)}</b><span class="sc-lab">${e.kind==='jumper'?'is shielded from the next attack':'will send the next attack back'}</span><span class="sc-badge">${e.kind==='jumper'?'🛡️ Shielded':'↩️ Bounces back'}</span></div>`:card('a',esc(e.actor.name),'Running total',num(A,'score'));
  return `<div class="sc k-${e.kind} o-${e.outcome}${right?'':' sc-solo'}"><div class="sc-row">${left}
-  <div class="sc-mid"><span class="sc-ic" aria-hidden="true">${ic}</span><span class="sc-kind">${nm}</span>${right?`<div class="sc-track"><i class="sc-arrow"></i>${chips.map(([d,t])=>`<span class="sc-chip go-${d}">${t}</span>`).join('')}${bl||r?`<span class="sc-guard" aria-hidden="true">${bl?'🧶':'🧊'}</span>`:''}</div>`:''}${e.kind==='doves'?'<span class="sc-x2">× 2</span>':''}${bl?'<span class="sc-stamp">Blocked</span>':r?'<span class="sc-stamp">Sent back</span>':''}</div>${right}</div>
+  <div class="sc-mid"><span class="sc-ic" aria-hidden="true">${ic}</span><span class="sc-kind">${nm}</span>${right?`<div class="sc-track"><i class="sc-arrow"></i>${chips.map(([d,t])=>`<span class="sc-chip go-${d}">${t}</span>`).join('')}${e.kind==='bank'&&e.amount?'<span class="sc-fx fx-coins" aria-hidden="true"><i>🪙</i><i>🪙</i><i>🪙</i><i>🪙</i></span>':''}${e.kind==='hug'&&!bl?'<span class="sc-fx fx-hearts" aria-hidden="true"><i>❤️</i><i>❤️</i><i>❤️</i></span>':''}${bl||r?`<span class="sc-guard" aria-hidden="true">${bl?'🧶':'🧊'}</span>`:''}</div>`:''}${e.kind==='doves'?'<span class="sc-x2">× 2</span><span class="sc-fx fx-doves" aria-hidden="true"><i>🕊️</i><i>🕊️</i></span>':''}${bl?'<span class="sc-stamp">Blocked</span>':r?'<span class="sc-stamp">Sent back</span>':''}</div>${right}</div>
   <p class="sc-line">${esc(sentence(e))}</p></div>`}
 function countTo(el,from,to,ms=900){if(!el)return;if(calm()||from===to){el.textContent=f(to);return}const t0=performance.now();(function q(t){const k=Math.min(1,Math.max(0,(t-t0)/ms)),e=1-Math.pow(1-k,3);el.textContent=f(Math.round(from+(to-from)*e));if(k<1&&el.isConnected)requestAnimationFrame(q)})(t0)}
 function sceneTone(e){if(e.outcome==='blocked')return tone(420,.18,0,'square',.12);if(['thief','scrooge','bomb'].includes(e.kind)){tone(330,.16);tone(247,.3,.14);return}tone(659,.12);tone(880,.25,.12)}
@@ -303,12 +304,12 @@ function playScene(root,e,done){const say=()=>{const s=sentence(e);$('#live').te
  if(r)later(()=>root.classList.add('sr'),t1+750);                                             // the ice turns it round
  later(()=>{root.classList.add('s2');root.querySelectorAll('.sc-num').forEach(n=>countTo(n,+n.dataset.from,+n.dataset.to,1000));sceneTone(e)},t2);   // points move, totals count
  later(()=>{root.classList.add('s3');say();done()},t3)}
-const busy=()=>ST.open||ST.q.length>0||$('#ov').classList.contains('show');
+const busy=()=>RD.open||ST.open||ST.q.length>0||$('#ov').classList.contains('show');
 function stReset(pupil){stClear();Object.assign(ST,{q:[],i:0,open:false,auto:true,seen:0,primed:false,pupil});const s=$('#stage');s.classList.remove('show');s.classList.toggle('st-pupil',pupil);LB.shown=LB.start=null;PSH.shown=PSH.drawn=null}
 function stageFeed(evs){evs=evs||[];const top=evs.reduce((a,e)=>Math.max(a,e.id),0);
  if(!ST.primed){ST.primed=true;ST.seen=top;return}                                             // after a reload nothing replays by itself: the list is there to click
  const fresh=evs.filter(e=>e.id>ST.seen&&e.kind!=='turkey');ST.seen=Math.max(ST.seen,top);if(fresh.length){ST.q.push(...fresh);pump()}}
-function pump(){if(ST.open||!ST.q.length||$('#ov').classList.contains('show')||(ST.pupil&&$('#md').classList.contains('show')))return;ST.open=true;ST.i=0;ST.auto=true;$('#stage').classList.add('show');stShow();if(!ST.pupil)$('#stNext').focus()}
+function pump(){if(RD.open||ST.open||!ST.q.length||$('#ov').classList.contains('show')||(ST.pupil&&$('#md').classList.contains('show')))return;ST.open=true;ST.i=0;ST.auto=true;$('#stage').classList.add('show');stShow();if(!ST.pupil)$('#stNext').focus()}
 function stShow(){stClear();const e=ST.q[ST.i];if(!e)return stClose();
  try{$('#stKick').textContent=`Square ${e.n} · ${e.ref}`+(ST.q.length>1?` · action ${ST.i+1} of ${ST.q.length}`:'');$('#stScene').innerHTML=sceneHtml(e);
   $('#stBack').disabled=ST.i===0;$('#stNext').textContent=ST.pupil?'OK':ST.i<ST.q.length-1?'Next →':'Done';
@@ -322,6 +323,66 @@ $('#stNext').onclick=stNext;$('#stBack').onclick=stBack;$('#stRe').onclick=stRep
 document.addEventListener('keydown',e=>{if(!ST.open||e.altKey||e.ctrlKey||e.metaKey)return;const onBtn=e.target&&e.target.tagName==='BUTTON';
  if(e.key==='Escape'){e.preventDefault();stClose()}else if(e.key==='ArrowRight'||((e.key===' '||e.key==='Enter')&&!onBtn)){e.preventDefault();stNext()}else if(e.key==='ArrowLeft'&&!ST.pupil){e.preventDefault();stBack()}});
 const LB={shown:null,start:null},PSH={shown:null,drawn:null};
+// ---------------------------------------------------------------- a round on the teacher's screen (9 Dec 2026): 1 the roll lands on the square, 2 every student's card
+// turns over to show what they found there, 3 it waits until everyone with a special has chosen (or the teacher says don't wait),
+// 4 then every special's scene plays (pump), and only then the board. It only shows what the game has already decided.
+const RD={open:false,step:'',ref:null,n:0,timers:[],auto:null,shown:false};
+const rdLater=(fn,ms)=>RD.timers.push(setTimeout(fn,ms)),rdClear=()=>{RD.timers.forEach(clearTimeout);RD.timers=[];clearTimeout(RD.auto)};
+const GOOD=['doves','bank','jumper','ice','hug','turkey'],ATTACK=['thief','scrooge','swap'];
+function rdEl(){let e=$('#rd');if(!e){e=document.createElement('div');e.id='rd';e.className='g-rd';e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');e.setAttribute('aria-label','This square');document.body.appendChild(e)}return e}
+function rdBoard(called,ref){return `<div class="rd-board" style="--c:${COLS.indexOf((ref||'A')[0])+2};--r:${(+(ref||'A1').slice(1))+1}"><i class="rd-hl rd-col"></i><i class="rd-hl rd-row"></i><span class="rd-lab"></span>${[...COLS].map(c=>`<span class="rd-lab">${c}</span>`).join('')}${ROWS.map(r=>`<span class="rd-lab">${r}</span>`+[...COLS].map(c=>{const x=c+r;return `<span class="rd-c${called.includes(x)?' done':''}" data-r="${x}">${x}</span>`}).join('')).join('')}</div>`}
+/** The roll: a light hops across the squares still to call, slows down and lands on `ref`; then its row and column light up. */
+function rdRoll(m,ref,hops,done){const el=rdEl(),called=m.called.filter(x=>x!==ref);RD.open=true;RD.step='roll';RD.ref=ref;el.classList.add('show');document.body.classList.add('g-rd-on');
+ el.innerHTML=`<div class="rd-in rd-rolling"><p class="rd-kick">Square ${called.length+1} of 49</p>${rdBoard(called,ref)}<div class="rd-big" aria-live="polite"><span class="rd-l">?</span><span class="rd-n"></span></div></div>`;
+ const cells=[...el.querySelectorAll('.rd-c:not(.done)')],at=el.querySelector(`.rd-c[data-r="${ref}"]`);
+ const land=()=>{cells.forEach(c=>c.classList.remove('hop'));at&&at.classList.add('land');el.querySelector('.rd-board').classList.add('landed');
+  const big=el.querySelector('.rd-big');big.querySelector('.rd-l').textContent=ref[0];big.querySelector('.rd-n').textContent=ref.slice(1);big.classList.add('on');
+  tone(784,.12);tone(1046,.3,.12);speak(ref[0]+'. '+ref.slice(1));rdLater(done,calm()?200:1500)};
+ if(calm()||!hops||cells.length<2){land();return}
+ let i=0,prev=null;const N=Math.min(18,9+cells.length/4|0);
+ (function hop(){if(prev)prev.classList.remove('hop');if(i>=N){land();return}
+  prev=i===N-1?at:cells[Math.random()*cells.length|0];prev&&prev.classList.add('hop');tone(420+i*28,.05,0,'square',.08);i++;
+  rdLater(hop,40+Math.pow(i/N,2.2)*280)})()}            // fast at first, then slower and slower, like a wheel
+const itemText=it=>it[0]==='m'?'+'+f(it.slice(1)):IT[it][1].toLowerCase().replace(/(^|\s)\w/g,c=>c.toUpperCase());
+const itemClass=it=>it[0]==='m'?'mo m'+it.slice(1):GOOD.includes(it)?'sp good':ATTACK.includes(it)?'sp attack':'sp bad';
+/** Every student's card for this square, specials first, then the most points first. */
+function rdCards(m,rd){const names=Object.fromEntries(m.board.map(p=>[p.id,p.name]));
+ const list=Object.entries(rd.got||{}).filter(([id])=>names[id]).map(([id,it])=>({id,it,name:names[id]}));
+ const rank=it=>it[0]==='m'?10-(+it.slice(1)/1000):SPECIALS_ORDER.indexOf(it);
+ list.sort((a,b)=>rank(a.it)-rank(b.it)||a.name.localeCompare(b.name));
+ const step=Math.max(25,Math.min(110,2400/Math.max(1,list.length)));
+ return {list,html:`<ul class="rd-cards${list.length>24?' many':''}">${list.map((x,i)=>`<li class="rd-card ${itemClass(x.it)}" data-id="${x.id}" style="--d:${Math.round(i*step)}ms"><div class="rd-flip"><span class="rd-back" aria-hidden="true">?</span><span class="rd-front"><span class="rd-face" aria-hidden="true">${x.it[0]==='m'?'':IT[x.it][0]}</span><b class="rd-nm">${esc(x.name)}</b><span class="rd-what">${esc(itemText(x.it))}</span><span class="rd-st"></span></span></div></li>`).join('')}</ul>`,ms:list.length*step+700}}
+const SPECIALS_ORDER=['thief','scrooge','swap','hug','bomb','doves','bank','jumper','ice','turkey'];
+function rdSummary(list){const c={};list.forEach(x=>{const k=x.it[0]==='m'?x.it:'sp';c[k]=(c[k]||0)+1});
+ return [c.sp?`${c.sp} special${c.sp===1?'':'s'}`:'',...['m5000','m3000','m1000','m200'].filter(k=>c[k]).map(k=>`${c[k]} × ${f(k.slice(1))}`)].filter(Boolean).join(' · ')}
+/** After the roll: where everyone landed, then the wait for choices. */
+function rdShow(m){const n=m.called.length,rd=(m.rounds||[]).find(r=>r.n===n)||{got:null,by:null},ref=m.last;
+ const go=()=>{const el=rdEl();RD.step='cards';RD.n=n;RD.ref=ref;RD.shown=false;
+  const C=rdCards(m,rd),by=rd.by?` · chosen by ${esc(rd.by)}`:m.chosen.includes(ref)?' · chosen':'';
+  el.innerHTML=`<div class="rd-in"><p class="rd-kick">Square ${n} of 49${by}</p><div class="rd-head"><div class="rd-ref">${esc(ref)}</div><div><h2 class="rd-h">What everyone found on ${esc(ref)}</h2><p class="rd-sum">${C.list.length?esc(rdSummary(C.list)):'Nobody has a grid yet.'}</p></div></div>
+   ${C.html}<div class="rd-wait" id="rdWait" aria-live="polite"></div>
+   <div class="st-ctl"><button class="st-b st-main" id="rdGo" disabled>…</button><button class="st-b" id="rdSkipWait" hidden>Don't wait: choose for them</button><button class="st-b" id="rdClose">Skip to the board</button></div></div>`;
+  el.querySelector('.rd-cards')&&el.querySelector('.rd-cards').classList.add(calm()?'still':'go');
+  $('#rdGo').onclick=rdNext;$('#rdClose').onclick=rdClose;$('#rdSkipWait').onclick=()=>send({t:'skipwait'});
+  C.list.forEach(x=>{if(x.it[0]!=='m')rdLater(()=>tone(GOOD.includes(x.it)?880:330,.12),parseInt(el.querySelector(`.rd-card[data-id="${x.id}"]`).style.getPropertyValue('--d'))+300)});
+  rdLater(()=>{RD.shown=true;rdUpdate(H)},calm()?0:C.ms);rdUpdate(m)};
+ if(RD.open&&RD.step==='roll'&&RD.ref===ref){rdLater(go,0);return}                          // the roll on this screen already landed on it
+ rdClear();rdRoll(m,ref,false,go)}                                                            // a square chosen by the teacher or a student: it lands straight away
+/** Live: who still has to choose, and each card's special settled. */
+function rdUpdate(m){if(!RD.open||RD.step!=='cards'||!m)return;const el=rdEl(),w=$('#rdWait'),go=$('#rdGo');if(!w||!go)return;
+ const pend=(m.pending||[]).filter(p=>(m.events||[]).every(e=>!(e.actor.id===p.id&&e.n===RD.n&&e.target)));
+ const evs=(m.events||[]).filter(e=>e.n===RD.n);
+ el.querySelectorAll('.rd-card.sp').forEach(card=>{const id=card.dataset.id,p=pend.find(x=>x.id===id),e=evs.filter(x=>x.actor.id===id).pop(),st=card.querySelector('.rd-st');
+  st.innerHTML=p?`choosing… <span class="g-ring" data-u="${p.until}" data-secs="${p.secs||25}"></span>`:e&&e.target?(e.outcome==='blocked'?'blocked by '+esc(e.target.name):'→ '+esc(e.target.name)):'';card.classList.toggle('wait',!!p)});
+ w.innerHTML=pend.length?`<p class="rd-w"><span class="rd-dots" aria-hidden="true"><i></i><i></i><i></i></span> Waiting for ${esc(names(pend.map(p=>p.name)))} to choose on ${pend.length===1?'their device':'their devices'}</p>`:'';
+ $('#rdSkipWait').hidden=!pend.length;tick();
+ const moves=ST.q.length;go.disabled=!RD.shown||pend.length>0;
+ go.textContent=pend.length?'Waiting for choices…':!RD.shown?'Turning the cards…':moves?`Show what happened (${moves}) →`:'Back to the board';
+ clearTimeout(RD.auto);if(!go.disabled){go.focus();RD.auto=setTimeout(rdNext,moves?2600:3200)}}       // moves on by itself, or press the button sooner
+function rdNext(){if(!$('#rdGo')||$('#rdGo').disabled)return;rdClose()}
+function rdClose(){rdClear();RD.open=false;RD.step='';const el=$('#rd');if(el){el.classList.remove('show');el.innerHTML=''}document.body.classList.remove('g-rd-on');pump();if(!ST.open&&REDRAW)REDRAW()}
+document.addEventListener('keydown',e=>{if(!RD.open||ST.open||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='Escape'){e.preventDefault();rdClose()}else if((e.key==='Enter'||e.key===' '||e.key==='ArrowRight')&&!(e.target&&e.target.tagName==='BUTTON')){e.preventDefault();rdNext()}});
+
 // ---------------------------------------------------------------- first screen: teacher or student, then the set-up for each
 const NOTES=`<p>It needs the internet. When it can, the game passes its messages, with the first names students type, through DNEP's server (dnep.co.uk) to reach the teacher's computer: they are not stored. If that server cannot be reached, the devices connect directly instead, and a free public service (PeerJS) is used only to help them find each other.</p>`;
 function home(err,role){playing(false);unmodal();REDRAW=null;stReset(false);if(JOIN)JOIN.stop();if(HN.stop)HN.stop();HN.stop=null;HN.host=false;
@@ -354,7 +415,7 @@ function newHost(){const code=String(100000+(crypto.getRandomValues(new Uint32Ar
 let H=null,pickMode=false,lastSeen=null,anim=false;
 let GAME=null;
 function hostGame(d,fresh){playing(true);if(JOIN)JOIN.stop();if(HN.stop)HN.stop();const run=++HN.run;Object.assign(HN,{host:true,open:false,stuck:0,bg:0,path:null,err:'',stop:null,reopen:null});stReset(false);REDRAW=()=>H&&drawHost();$('#app').innerHTML='<div class="g-sheet">Starting the game… (your computer runs the game: keep this page open)</div>';
- const onView=m=>{if(m.t==='error'){toast(m.msg);return}if(m.t!=='host')return;const prev=H;H=m;if(prev&&m.last&&m.last!==prev.last)announce(m);stageFeed(m.events);drawHost();if(m.phase==='end'&&prev&&prev.phase!=='end'){confetti();tone(523,.2);tone(659,.2,.2);tone(784,.4,.4)}};
+ const onView=m=>{if(m.t==='error'){toast(m.msg);return}if(m.t!=='host')return;const prev=H;H=m;stageFeed(m.events);if(prev&&m.last&&m.last!==prev.last)announce(m);else rdUpdate(m);drawHost();if(m.phase==='end'&&prev&&prev.phase!=='end'){confetti();tone(523,.2);tone(659,.2,.2);tone(784,.4,.4)}};
  if(!GAME||GAME.g.code!==d.code)GAME=new Game(d.code,onView);
  send=o=>GAME.onMsg(null,{role:'host_local'},o);
  const empty=()=>fresh&&!GAME.g.called.length&&!Object.keys(GAME.g.players).length;
@@ -391,7 +452,7 @@ function hostGame(d,fresh){playing(true);if(JOIN)JOIN.stop();if(HN.stop)HN.stop(
  if(d.via==='relay'&&d.key)return relay();if(d.via==='direct')return direct();
  relayAsk('health').then(r=>{if(run!==HN.run||!HN.host)return;d.via=r&&r.ok?'relay':'direct';if(d.via==='relay')d.key=rid(24);store.set('xl-host',d);d.via==='relay'?relay():direct()})}   // the relay if it answers, otherwise the direct way: decided once for a game
 function toast(t){$('#live').textContent=t;const e=$('#herr');if(e){e.textContent=t;setTimeout(()=>e.textContent='',4000)}}
-function announce(m){const n=m.called.length;LB.start=Object.fromEntries((LB.shown||[]).map((p,i)=>[p.id,i]));speak(m.last[0]+'. '+m.last.slice(1));tone(784,.12);tone(1046,.25,.12);overlay(`Square ${n} of 49${m.chosen.includes(m.last)?' · chosen':''}`,m.last,'',3500)}
+function announce(m){LB.start=Object.fromEntries((LB.shown||[]).map((p,i)=>[p.id,i]));rdShow(m)}
 function lbHtml(b,cap){return `<ol class="g-lb${b.length>12&&cap>12?' g-lb-2':''}">${b.slice(0,cap).map((p,i)=>{const was=LB.start?LB.start[p.id]:undefined,mv=was===undefined?0:was-i;
  return `<li data-id="${p.id}" data-t="${p.total}"><span class="g-rk">${['🥇','🥈','🥉'][i]||i+1}</span><span class="g-nm">${esc(p.name)}${p.jumper===1?' 🧶':''}${p.ice===1?' 🧊':''}</span><span class="g-mv ${mv>0?'up':mv<0?'down':''}">${mv?`<span aria-hidden="true">${mv>0?'▲':'▼'}${Math.abs(mv)}</span><span class="g-sr">${mv>0?'up':'down'} ${Math.abs(mv)}</span>`:''}</span><span class="g-sc"><span class="g-tot">${f(p.total)}</span><span class="g-bk">🐷 ${f(p.bank)}</span></span></li>`}).join('')}</ol>`}
 function drawHost(){const m=H,joinUrl=linkFor(m.code);
@@ -435,7 +496,8 @@ function drawHost(){const m=H,joinUrl=linkFor(m.code);
  if(old.size)$$('.g-lb li').forEach(li=>{const o=old.get(li.dataset.id);if(!o)return;const dy=o[0]-li.getBoundingClientRect().top;         // rows slide to their new places, totals count
   if(dy&&!calm()){li.style.transition='none';li.style.transform=`translateY(${dy}px)`;li.getBoundingClientRect();li.style.transition='transform .8s cubic-bezier(.2,.7,.2,1)';li.style.transform=''}
   if(o[1]!==+li.dataset.t)countTo(li.querySelector('.g-tot'),o[1],+li.dataset.t,800)})}
-function hostCall(){if(anim||busy())return;const left=$$('#tg .g-cell:not(.done)');if(calm()||!left.length){send({t:'call'});return}anim=true;let n=0,prev;(function hop(){if(prev)prev.classList.remove('flash');if(n>=12){anim=false;send({t:'call'});return}prev=left[Math.random()*left.length|0];prev.classList.add('flash');tone(500+n*30,.05,0,'square',.1);n++;setTimeout(hop,40+n*9)})()}
+function hostCall(){if(anim||busy())return;const left=REFS.filter(r=>!H.called.includes(r));if(!left.length){send({t:'call'});return}
+ anim=true;const ref=left[crypto.getRandomValues(new Uint32Array(1))[0]%left.length];rdClear();rdRoll(H,ref,true,()=>{anim=false;send({t:'call',ref,roll:true})})}   // the roll picks the square, lands on it, then calls it
 function tick(){$$('[data-u]').forEach(s=>{const left=Math.max(0,(+s.dataset.u-Date.now())/1000),bare=s.classList.contains('g-ring')||s.classList.contains('g-md-secs');s.textContent=Math.ceil(left)+(bare?'':'s');if(s.dataset.secs)s.style.setProperty('--p',Math.min(1,left/+s.dataset.secs).toFixed(3))})}setInterval(tick,1000);
 // the podium is a small bar chart: second, first, third
 function podium(b,key){return `<div class="g-podium">${[1,0,2].map(i=>b[i]?`<div class="p${i+1}"><span class="g-pn">${esc(b[i].name)}</span><span class="g-pt">${f(b[i][key])}</span><i>${['🥇','🥈','🥉'][i]}</i></div>`:'').join('')}</div>`}
@@ -518,7 +580,8 @@ function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim()
    if(['network','server-error','socket-error','socket-closed','browser-incompatible','webrtc'].includes(e.type))fail(J.stage==='find'?'service':J.stage==='dial'?'link':'drop')})};
  attempt()}
 const face=id=>id[0]==='m'?`<span class="v">${id.slice(1)}</span>`:`<span class="e">${IT[id][0]}</span>`;
-function pupilAnnounce(m){const it=m.grid&&m.grid[m.last];const msg=it?(it[0]==='m'?`+${f(it.slice(1))} points`:`${IT[it][0]} ${IT[it][1]}`):'';tone(it&&it[0]==='m'?880:600,.15);overlay('Square called',m.last,msg,m.action||m.choosing?1800:2600)}
+let LAND={ref:null,until:0};
+function pupilAnnounce(m){LAND={ref:m.last,until:Date.now()+4500};const it=m.grid&&m.grid[m.last];const msg=it?(it[0]==='m'?`+${f(it.slice(1))} points`:`${IT[it][0]} ${IT[it][1]}`):'';tone(it&&it[0]==='m'?880:600,.15);overlay('Square called',m.last,msg,m.action||m.choosing?1800:2600)}
 function remaining(){const used={};Object.values(draft).forEach(id=>used[id]=(used[id]||0)+1);return ITEMS.map(it=>({...it,left:it.n-(used[it.id]||0)}))}
 const nameOf=id=>id[0]==='m'?id.slice(1)+' points':IT[id][1];
 function drawPupil(){const m=ME;
@@ -543,7 +606,7 @@ function drawPupil(){const m=ME;
  if(m.choosing)$$('#pg .g-cell:not(.crossed)').forEach(b=>{b.classList.add('pick');b.onclick=()=>send({t:'choose',ref:b.dataset.r})});
  if(m.action&&m.phase==='play')actionModal(m.action);else unmodal();pump()}
 function gridHtml(grid,crossed,last,edit,choosing){return `<div class="g-grid g-pgrid" id="pg"><span class="g-lab g-corner"></span>${[...COLS].map(c=>`<span class="g-lab">${c}</span>`).join('')}${ROWS.map(r=>`<span class="g-lab">${r}</span>`+[...COLS].map(c=>{const ref=c+r,id=grid&&grid[ref],x=crossed.includes(ref);
- return `<button class="g-cell pc ${id?'is-'+id:''} ${x?'crossed':''} ${ref===last?'lastme':''}" data-r="${ref}" aria-label="${ref}${id?': '+(id[0]==='m'?id.slice(1)+' points':IT[id][1]):''}${x?', called':''}" ${!edit&&!choosing?'tabindex="-1"':''}>${id?face(id):''}</button>`}).join('')).join('')}</div>`}
+ return `<button class="g-cell pc ${id?'is-'+id:''} ${x?'crossed':''} ${ref===last?'lastme':''}${ref===LAND.ref&&Date.now()<LAND.until?' landing':''}" data-r="${ref}" aria-label="${ref}${id?': '+(id[0]==='m'?id.slice(1)+' points':IT[id][1]):''}${x?', called':''}" ${!edit&&!choosing?'tabindex="-1"':''}>${id?face(id):''}</button>`}).join('')).join('')}</div>`}
 function keyHtml(){return `<p class="g-kick">What the specials do</p><ul class="g-key">${Object.values(IT).map(i=>`<li><span aria-hidden="true">${i[0]}</span> <b>${i[1]}</b> ${i[2]}</li>`).join('')}</ul>`}
 let actKey='';function actionModal(a){const k=a.kind+a.until;if(actKey===k&&$('#md').classList.contains('show'))return;actKey=k;const [ic,nm]=IT[a.kind],tot=a.until-Date.now();
  modal(`<p class="g-md-kick">Your turn, ${esc(ME.name)}</p><div class="g-md-head"><span class="g-md-ic" aria-hidden="true">${ic}</span><h2 id="mdT">${nm}</h2><span class="g-md-secs" data-u="${a.until}" title="Seconds left"></span></div>
