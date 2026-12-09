@@ -551,7 +551,7 @@ function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim()
   if(m.t==='joined'){const all=toks();all[c]=m.token;store.set('xl-tok',all);return}
   if(m.t==='gone'){forget();back('You were removed from the game. Join again with your real first name.');return}
   if(m.t==='me'){clearTimeout(J.timer);J.stage='in';J.n=0;J.unavail=0;J.away=false;connState(true);$('#conn').textContent='Reconnecting…';
-   const prev=ME;ME=m;if(prev&&m.last&&m.last!==prev.last)pupilAnnounce(m);if(prev&&prev.phase==='end'&&m.phase==='lobby'){draft={};sel=null;stReset(true);ST.primed=true}stageFeed(m.events);drawPupil();if(m.phase==='end'&&prev&&prev.phase!=='end')confetti()}};
+   const prev=ME;ME=m;if(prev&&m.last&&m.last!==prev.last)pupilAnnounce(m,prev);if(prev&&prev.phase==='end'&&m.phase==='lobby'){draft={};sel=null;stReset(true);ST.primed=true}stageFeed(m.events);drawPupil();if(m.phase==='end'&&prev&&prev.phase!=='end')confetti()}};
  // through the relay: one ordinary secure web connection; the relay says whether the teacher's page is there
  const dialRelay=g=>{const live=()=>g===J.gen&&!J.stopped;stage('dial');let ws;try{ws=J.ws=new WebSocket(relayWs(c,'player'))}catch(e){return fail('link')}
   send=o=>{try{ws.readyState===1&&ws.send(JSON.stringify({data:o}))}catch(e){}};
@@ -581,7 +581,17 @@ function join(){const c=$('#jc').value.replace(/\D/g,''),n=$('#jn').value.trim()
  attempt()}
 const face=id=>id[0]==='m'?`<span class="v">${id.slice(1)}</span>`:`<span class="e">${IT[id][0]}</span>`;
 let LAND={ref:null,until:0};
-function pupilAnnounce(m){LAND={ref:m.last,until:Date.now()+4500};const it=m.grid&&m.grid[m.last];const msg=it?(it[0]==='m'?`+${f(it.slice(1))} points`:`${IT[it][0]} ${IT[it][1]}`):'';tone(it&&it[0]==='m'?880:600,.15);overlay('Square called',m.last,msg,m.action||m.choosing?1800:2600)}
+/* A student's own result, big (9 Dec 2026): points show their own sum (total before + the points = the new total, counting up); a special shows what it does. */
+function pupilAnnounce(m,prev){LAND={ref:m.last,until:Date.now()+4500};const it=m.grid&&m.grid[m.last];if(!it){overlay('Square called',m.last,'',2600);return}
+ const money=it[0]==='m',v=money?+it.slice(1):0,before=money?(prev&&typeof prev.score==='number'?prev.score:m.score-v):0,after=money?before+v:0;
+ tone(money?880:600,.15);if(money)tone(1175,.2,.15);
+ overlay('Square '+m.called.length+' · '+m.last,'','',money?4200:m.action||m.choosing?2400:3400);
+ const o=$('#ov');o.classList.add('pr-on');setTimeout(()=>o.classList.remove('pr-on'),money?4300:3500);
+ $('#ovMsg').innerHTML=money?`<div class="pr pr-money"><span class="pr-big">+${f(v)}</span><span class="pr-lab">points</span>
+   <div class="pr-sum"><span class="pr-k">Your running total</span><span class="pr-eq"><b>${f(before)}</b><i>+</i><b class="pr-add">${f(v)}</b><i>=</i><b class="pr-new">${f(before)}</b></span></div></div>`
+  :`<div class="pr pr-sp ${['thief','scrooge','swap','bomb'].includes(it)?'bad':'good'}"><span class="pr-ic" aria-hidden="true">${IT[it][0]}</span><span class="pr-big">${IT[it][1]}</span><span class="pr-what">${esc(IT[it][2])}</span></div>`;
+ $('#live').textContent=money?`${m.last}: plus ${f(v)}. Your total is ${f(before)} plus ${f(v)}, which makes ${f(after)}.`:`${m.last}: ${IT[it][1]}. ${IT[it][2]}`;
+ if(money)setTimeout(()=>countTo($('#ov .pr-new'),before,after,1100),calm()?0:900)}
 function remaining(){const used={};Object.values(draft).forEach(id=>used[id]=(used[id]||0)+1);return ITEMS.map(it=>({...it,left:it.n-(used[it.id]||0)}))}
 const nameOf=id=>id[0]==='m'?id.slice(1)+' points':IT[id][1];
 function drawPupil(){const m=ME;
