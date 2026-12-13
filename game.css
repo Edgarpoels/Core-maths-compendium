@@ -578,3 +578,26 @@ body.g-rd-on { overflow: hidden; }
 @keyframes pr-up { from { transform: translateY(.6em); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pr * { animation: none !important; } }
 .g-overlay.pr-on { background-color: rgb(18,35,58); }   /* solid: the page behind does not show through the result */
+
+/* ── 2-game switcher bar at top of Game tab (keeps game.html URL intact for Christmas Grid Game on TES) ── */
+.g-hub { background: var(--paper); border-bottom: 1px solid var(--rule); padding: .6rem 0 1.1rem; }
+.g-hub-head { margin-bottom: .55rem; }
+.g-hub-eyebrow { font-family: 'Space Mono', monospace; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.g-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.g-card {
+  display: flex; flex-direction: column; gap: .3rem; text-decoration: none;
+  background: var(--sheet); border: 1px solid var(--rule); border-top: 3px solid var(--xred);
+  border-radius: 4px; padding: .85rem 1rem .9rem; color: var(--ink);
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+.g-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(18,35,58,.10); }
+.g-card.is-active { background: #FFFDF7; box-shadow: inset 0 0 0 1px rgba(163,42,34,.22); }
+.g-card-brass { border-top-color: #D89E36; }
+.g-card-brass:hover { border-color: #D89E36; }
+.g-card-tag { font-family: 'Space Mono', monospace; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--green-dk); }
+.g-card-brass .g-card-tag { color: #8A582C; }
+.g-card-title { font-family: 'Fraunces', serif; font-size: 1.15rem; font-weight: 600; color: var(--ink); line-height: 1.2; }
+.g-card-desc { font-size: .88rem; color: var(--muted); line-height: 1.4; }
+.g-card-cta { margin-top: auto; padding-top: .35rem; font-family: 'Space Mono', monospace; font-size: .76rem; font-weight: 700; color: var(--xred); }
+.g-card-brass .g-card-cta { color: var(--green-dk); }
+@media (max-width: 700px) { .g-hub-grid { grid-template-columns: 1fr; } }
