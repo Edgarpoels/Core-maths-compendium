@@ -1102,7 +1102,12 @@ html, body {
     </div>
 
     <!-- Modal / Drawer Layer (Title, Haggle, Restore, Van, Auction, Summary, Finale, Help) -->
-    <div id="overlay-root" class="overlay-root"></div>
+    <div id="overlay-root" class="overlay-root backdrop">
+      <div class="card" style="text-align:center;max-width:400px;">
+        <h2 class="card-title">Loading 3D Antiques Fair…</h2>
+        <p class="card-sub" style="margin-top:6px;">Preparing Three.js 3D world &amp; DNEP dealers…</p>
+      </div>
+    </div>
 
     <!-- DNEP Footer -->
     <footer class="dnep-footer">
@@ -1111,6 +1116,6 @@ html, body {
     </footer>
   </div>
 
-  <script type="module" src="bargain-3d.js"></script>
+  <script type="module" src="bargain-3d.js?v=2"></script>
 </body>
 </html>
