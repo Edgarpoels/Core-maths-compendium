@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e4d3b" />
+  <title>DNEP Bargain &amp; Gavel 3D — Year 9 Percentages</title>
+  <link rel="icon" href="data:," />
+  <style>
+/* DNEP Bargain & Gavel 3D — Official DNEP Website Palette (Nov 2026) */
+:root {
+  --dnep-green: #1e4d3b;
+  --dnep-deep: #2c3a31;
+  --dnep-mid: #3e7a5e;
+  --dnep-logo: #3da24b;
+  --dnep-gold: #e0b23e;
+  --dnep-gold-dark: #b68a1f;
+  --dnep-cream: #efede3;
+  --dnep-paper: #f6f4ec;
+  --dnep-line: #e3dfd0;
+  --dnep-pale: #d6e4d9;
+  --dnep-mist: #e7efe6;
+  --dnep-ink: #1d2b22;
+  --dnep-muted: #5a6b5f;
+  --dnep-red: #b83227;
+  --dnep-shadow: 0 12px 32px rgba(29, 43, 34, 0.22);
+  --font-serif: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--dnep-green);
+  color: var(--dnep-ink);
+  font-family: var(--font-sans);
+  user-select: none;
+}
+
+.app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.stage canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
+}
+
+/* Projected 3D labels */
+.world-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.wlabel {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: rgba(246, 244, 236, 0.94);
+  color: var(--dnep-ink);
+  border: 2px solid var(--dnep-green);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(29, 43, 34, 0.2);
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.wlabel:hover {
+  transform: translate(-50%, -106%) scale(1.04);
+  background: #fffdf5;
+}
+
+.wlabel .price-tag {
+  background: var(--dnep-green);
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.wlabel.sold {
+  background: var(--dnep-pale);
+  border-color: var(--dnep-mid);
+  color: var(--dnep-muted);
+}
+
+.wlabel.closed {
+  background: #f9e4e2;
+  border-color: var(--dnep-red);
+  color: var(--dnep-red);
+}
+
+.wlabel.van {
+  background: var(--dnep-green);
+  color: #fff;
+  border-color: var(--dnep-gold);
+}
+
+.wlabel.bench {
+  background: #fff6db;
+  border-color: var(--dnep-gold-dark);
+}
+
+.wlabel.bid-pop {
+  background: var(--dnep-gold);
+  color: var(--dnep-ink);
+  border-color: var(--dnep-ink);
+  font-size: 14px;
+  padding: 5px 12px;
+  pointer-events: none;
+  animation: popIn 0.22s ease;
+}
+
+@keyframes popIn {
+  from { transform: translate(-50%, -80%) scale(0.7); opacity: 0; }
+  to { transform: translate(-50%, -100%) scale(1); opacity: 1; }
+}
+
+/* Top DNEP Header */
+.topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, rgba(30, 77, 59, 0.96) 0%, rgba(30, 77, 59, 0.9) 100%);
+  border-bottom: 3px solid var(--dnep-gold);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.back-link {
+  color: var(--dnep-paper);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  white-space: nowrap;
+}
+
+.back-link:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.dnep-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dnep-logo {
+  width: 24px;
+  height: 28px;
+  flex: none;
+}
+
+.brand-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brand-title strong {
+  color: var(--dnep-gold);
+}
+
+.tier-chip {
+  background: var(--dnep-gold);
+  color: var(--dnep-ink);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stat-pill {
+  background: rgba(246, 244, 236, 0.15);
+  border: 1px solid rgba(224, 178, 62, 0.5);
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.stat-cash {
+  background: rgba(224, 178, 62, 0.22);
+  border-color: var(--dnep-gold);
+  color: #fff7d6;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ctrl-select, .ctrl-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.ctrl-select option {
+  color: var(--dnep-ink);
+  background: var(--dnep-paper);
+}
+
+.ctrl-btn {
+  width: 32px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 14px;
+}
+
+.ctrl-btn:hover, .ctrl-select:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Mission Banner */
+.mission-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(246, 244, 236, 0.94);
+  border: 2px solid var(--dnep-green);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dnep-ink);
+  box-shadow: 0 6px 18px rgba(29, 43, 34, 0.18);
+  max-width: calc(100vw - 24px);
+}
+
+.btn-gold-sm {
+  background: var(--dnep-gold);
+  color: var(--dnep-ink);
+  border: 2px solid var(--dnep-ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-gold-sm:hover {
+  background: #edc452;
+}
+
+/* Toast */
+.toast {
+  position: absolute;
+  bottom: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  background: var(--dnep-deep);
+  color: #fff;
+  border: 2px solid var(--dnep-gold);
+  border-radius: 12px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: var(--dnep-shadow);
+  max-width: 90vw;
+  text-align: center;
+}
+
+/* Proximity Interact Bar */
+.interact-bar {
+  position: absolute;
+  bottom: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+}
+
+.btn-interact {
+  background: var(--dnep-gold);
+  color: var(--dnep-ink);
+  border: 3px solid var(--dnep-green);
+  border-radius: 999px;
+  padding: 11px 22px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(29, 43, 34, 0.34);
+  transition: transform 0.12s ease;
+}
+
+.btn-interact:hover {
+  transform: translateY(-2px);
+}
+
+/* Virtual Thumbstick (Android / Touch) */
+.joystick-zone {
+  position: absolute;
+  left: 16px;
+  bottom: 40px;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  touch-action: none;
+}
+
+.joystick-base {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(30, 77, 59, 0.38);
+  border: 2px solid rgba(224, 178, 62, 0.85);
+  position: relative;
+  backdrop-filter: blur(2px);
+}
+
+.joystick-knob {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--dnep-gold);
+  border: 2px solid var(--dnep-ink);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+.joystick-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+/* Overlay Root & DNEP Cards */
+.overlay-root {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 58px 12px 34px;
+}
+
+.overlay-root.backdrop {
+  pointer-events: auto;
+  background: rgba(29, 43, 34, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.overlay-root.bottom-dock {
+  align-items: flex-end;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.card {
+  pointer-events: auto;
+  background: var(--dnep-paper);
+  color: var(--dnep-ink);
+  border: 2px solid var(--dnep-green);
+  border-radius: 18px;
+  box-shadow: var(--dnep-shadow);
+  width: min(560px, 100%);
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  padding: 18px 20px;
+}
+
+.card.wide {
+  width: min(680px, 100%);
+}
+
+.card.compact-dock {
+  width: min(660px, 100%);
+  padding: 14px 18px;
+  border-width: 3px;
+  background: rgba(246, 244, 236, 0.97);
+}
+
+.card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 2px solid var(--dnep-gold);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.card-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 21px;
+  color: var(--dnep-green);
+  line-height: 1.2;
+}
+
+.card-sub {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--dnep-muted);
+}
+
+.topic-badge {
+  display: inline-block;
+  background: var(--dnep-pale);
+  color: var(--dnep-green);
+  border: 1px solid var(--dnep-mid);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.btn-close {
+  background: var(--dnep-cream);
+  border: 1px solid var(--dnep-line);
+  border-radius: 8px;
+  color: var(--dnep-ink);
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: none;
+}
+
+/* Title Screen */
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.tier-card {
+  background: var(--dnep-cream);
+  border: 2px solid var(--dnep-line);
+  border-radius: 14px;
+  padding: 12px 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, transform 0.12s ease, background 0.14s ease;
+}
+
+.tier-card:hover {
+  transform: translateY(-2px);
+}
+
+.tier-card.selected {
+  background: var(--dnep-mist);
+  border-color: var(--dnep-green);
+  box-shadow: 0 0 0 2px var(--dnep-gold);
+}
+
+.tier-card .t-badge {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--dnep-mid);
+}
+
+.tier-card .t-name {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--dnep-green);
+  margin: 2px 0 4px;
+}
+
+.tier-card .t-desc {
+  font-size: 11.5px;
+  color: var(--dnep-muted);
+  line-height: 1.35;
+}
+
+.loop-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+
+.loop-step {
+  background: #fff;
+  border: 1px solid var(--dnep-line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.loop-step strong {
+  display: block;
+  color: var(--dnep-green);
+  margin-bottom: 2px;
+}
+
+/* Dealer Speech & Patience */
+.speech-box {
+  background: #fff;
+  border: 2px solid var(--dnep-line);
+  border-left: 5px solid var(--dnep-gold);
+  border-radius: 12px;
+  padding: 10px 13px;
+  font-size: 14px;
+  line-height: 1.45;
+  margin-bottom: 10px;
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--dnep-cream);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.patience-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 150px;
+}
+
+.patience-track {
+  flex: 1;
+  height: 10px;
+  background: var(--dnep-line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.patience-fill {
+  height: 100%;
+  background: var(--dnep-logo);
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.patience-fill.mid { background: var(--dnep-gold); }
+.patience-fill.low { background: var(--dnep-red); }
+
+/* Hybrid Haggle Controls */
+.pct-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.pct-chip {
+  background: var(--dnep-mist);
+  border: 1.5px solid var(--dnep-mid);
+  color: var(--dnep-green);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pct-chip:hover {
+  background: var(--dnep-pale);
+}
+
+.pct-chip.active {
+  background: var(--dnep-green);
+  color: #fff;
+  border-color: var(--dnep-green);
+}
+
+.offer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.offer-input-wrap {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border: 2px solid var(--dnep-green);
+  border-radius: 10px;
+  padding: 2px 8px;
+  flex: 1;
+  min-width: 140px;
+}
+
+.offer-prefix {
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--dnep-green);
+  margin-right: 4px;
+}
+
+.offer-input {
+  border: none;
+  outline: none;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--dnep-ink);
+  width: 100%;
+  padding: 6px 2px;
+  font-family: inherit;
+  background: transparent;
+}
+
+.nudge-btn {
+  background: var(--dnep-cream);
+  border: 1.5px solid var(--dnep-line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--dnep-ink);
+  cursor: pointer;
+}
+
+.mult-readout {
+  font-size: 12px;
+  color: var(--dnep-muted);
+  margin-bottom: 8px;
+  min-height: 16px;
+}
+
+/* Scratchpad Calculator */
+.tools-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.link-btn {
+  background: transparent;
+  border: 1px dashed var(--dnep-mid);
+  color: var(--dnep-green);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.scratchpad {
+  background: #fffdf4;
+  border: 1.5px solid var(--dnep-gold);
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+
+.scratch-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.scratch-input {
+  flex: 1;
+  border: 1.5px solid var(--dnep-line);
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 14px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.hint-box {
+  background: var(--dnep-mist);
+  border-left: 4px solid var(--dnep-mid);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  color: var(--dnep-deep);
+  margin-bottom: 10px;
+}
+
+/* Primary Buttons */
+.btn-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.btn {
+  border: none;
+  border-radius: 12px;
+  padding: 11px 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  flex: 1;
+  min-width: 110px;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--dnep-green);
+  color: #fff;
+}
+
+.btn-gold {
+  background: var(--dnep-gold);
+  color: var(--dnep-ink);
+  border: 2px solid var(--dnep-ink);
+}
+
+.btn-secondary {
+  background: var(--dnep-cream);
+  color: var(--dnep-ink);
+  border: 1.5px solid var(--dnep-line);
+}
+
+/* Auction Ledger & Bonus Options */
+.reserve-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.reserve-opt {
+  background: #fff;
+  border: 2px solid var(--dnep-line);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.reserve-opt.selected {
+  border-color: var(--dnep-green);
+  background: var(--dnep-mist);
+  box-shadow: 0 0 0 2px var(--dnep-gold);
+}
+
+.reserve-opt strong {
+  display: block;
+  color: var(--dnep-green);
+  font-size: 14px;
+}
+
+.reserve-opt span {
+  font-size: 11.5px;
+  color: var(--dnep-muted);
+}
+
+.bid-ticker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--dnep-deep);
+  color: #fff;
+  border-radius: 12px;
+  padding: 12px 16px;
+  border: 2px solid var(--dnep-gold);
+  margin: 8px 0;
+}
+
+.bid-amount {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--dnep-gold);
+}
+
+.ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.ledger-cell {
+  background: #fff;
+  border: 1.5px solid var(--dnep-line);
+  border-radius: 10px;
+  padding: 8px;
+  text-align: center;
+}
+
+.ledger-cell .lbl {
+  font-size: 11px;
+  color: var(--dnep-muted);
+  display: block;
+}
+
+.ledger-cell .val {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--dnep-ink);
+}
+
+.ledger-cell.profit .val { color: #22723b; }
+.ledger-cell.loss .val { color: var(--dnep-red); }
+
+.bonus-box {
+  background: #fffdf3;
+  border: 2px solid var(--dnep-gold);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 10px;
+}
+
+.bonus-opts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.bonus-btn {
+  background: #fff;
+  border: 1.5px solid var(--dnep-mid);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-weight: 800;
+  font-size: 13.5px;
+  color: var(--dnep-green);
+  cursor: pointer;
+}
+
+.bonus-btn.correct {
+  background: #d8f2df;
+  border-color: #22723b;
+  color: #165229;
+}
+
+.bonus-btn.wrong {
+  background: #fae0de;
+  border-color: var(--dnep-red);
+  color: var(--dnep-red);
+}
+
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 10px 0;
+}
+
+.summary-table th, .summary-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--dnep-line);
+  text-align: left;
+}
+
+.summary-table th {
+  background: var(--dnep-pale);
+  color: var(--dnep-green);
+}
+
+/* Footer */
+.dnep-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 14;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 12px;
+  background: rgba(30, 77, 59, 0.88);
+  color: rgba(246, 244, 236, 0.9);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+/* Android / Narrow Portrait Phones */
+@media (max-width: 720px) {
+  .topbar {
+    padding: 6px 8px;
+    flex-wrap: wrap;
+  }
+  .brand-title {
+    font-size: 14px;
+  }
+  .hud-stats {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    padding-top: 4px;
+  }
+  .stat-pill {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  .mission-bar {
+    top: 122px;
+    font-size: 11.5px;
+    padding: 5px 10px;
+  }
+  .tier-grid, .loop-strip, .reserve-grid {
+    grid-template-columns: 1fr;
+  }
+  .ledger-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .footer-controls {
+    display: none;
+  }
+  .card {
+    padding: 14px;
+  }
+  .overlay-root {
+    padding: 88px 8px 30px;
+  }
+  .interact-bar {
+    left: auto;
+    right: 12px;
+    transform: none;
+    bottom: 44px;
+    max-width: calc(100vw - 134px);
+  }
+  .btn-interact {
+    padding: 9px 14px;
+    font-size: 13px;
+  }
+}
+
+</style>
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Full-bleed 3D WebGL stage -->
+    <div id="stage" class="stage" aria-label="3D Antiques Fair and Auction Hall"></div>
+
+    <!-- Projected 3D world labels (stalls, van, bench, live bidder callouts) -->
+    <div id="world-labels" class="world-labels" aria-hidden="true"></div>
+
+    <!-- Top DNEP Header HUD -->
+    <header class="topbar" id="topbar">
+      <div class="brand-group">
+        <a class="back-link" href="../game.html" title="Back to Games">&#8592; Games</a>
+        <div class="dnep-pill" aria-label="DNEP Education">
+          <svg class="dnep-logo" viewBox="-24 -12 264 330" aria-hidden="true">
+            <rect x="0" y="0" width="24" height="120" fill="#3DA24B"/>
+            <path fill="#F6F4EC" d="M24 0H55A45 60 0 0 1 100 60A45 60 0 0 1 55 120H24V96H55A21 36 0 0 0 76 60A21 36 0 0 0 55 24H24Z"/>
+            <path fill="#F6F4EC" d="M116 0H140L192 80V0H216V120H192L140 40V120H116Z"/>
+            <path fill="#F6F4EC" d="M0 138H100V162H24V186H86V210H24V234H100V258H0Z"/>
+            <path fill="#E0B23E" fill-rule="evenodd" d="M116 138H176A40 38 0 0 1 176 214H140V258H116ZM140 162V190H174A14 14 0 0 0 174 162Z"/>
+            <g fill="none" stroke-linecap="round">
+              <path stroke="#F6F4EC" stroke-width="8" d="M-16 268C30 304 80 304 108 284C136 304 186 304 232 268"/>
+              <path stroke="#3DA24B" stroke-width="6" d="M-10 288C22 308 62 310 92 300"/>
+              <path stroke="#E0B23E" stroke-width="6" d="M124 300C154 310 194 308 226 288"/>
+            </g>
+          </svg>
+          <span class="brand-title">Bargain &amp; Gavel <strong>3D</strong></span>
+        </div>
+        <span class="tier-chip" id="hud-tier">Core</span>
+      </div>
+
+      <div class="hud-stats" id="hud-stats" hidden>
+        <div class="stat-pill stat-ep" id="hud-episode">Ep 1/3 · Fair</div>
+        <div class="stat-pill stat-cash" id="hud-cash">Purse £300</div>
+        <div class="stat-pill stat-van" id="hud-van">Van 0/3</div>
+      </div>
+
+      <div class="topbar-actions">
+        <select id="look-select" class="ctrl-select" aria-label="3D Visual Style" title="Switch 3D style">
+          <option value="toon">3D: DNEP Toon</option>
+          <option value="clay">3D: Clay</option>
+          <option value="lowpoly">3D: Low-Poly</option>
+          <option value="voxel">3D: Voxel</option>
+        </select>
+        <button type="button" id="btn-mute" class="ctrl-btn" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+        <button type="button" id="btn-help" class="ctrl-btn" title="How to Play" aria-label="How to Play">?</button>
+      </div>
+    </header>
+
+    <!-- Live Objective Banner (Fair phase) -->
+    <div id="mission-bar" class="mission-bar" hidden>
+      <span id="mission-text">Walk to a stall (WASD / Tap) to inspect &amp; haggle for antiquities!</span>
+      <button type="button" id="btn-quick-auction" class="btn-gold-sm" hidden>Drive to Auction Hall &#8594;</button>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Proximity Action Prompt (Fair phase) -->
+    <div id="interact-bar" class="interact-bar" hidden>
+      <button type="button" id="btn-interact" class="btn-interact">Haggle with Arthur [E]</button>
+    </div>
+
+    <!-- Virtual Thumbstick for Android / Touchscreens -->
+    <div id="joystick-zone" class="joystick-zone" hidden aria-label="Movement Joystick">
+      <div class="joystick-base" id="joystick-base">
+        <div class="joystick-knob" id="joystick-knob"></div>
+      </div>
+      <span class="joystick-hint">Move</span>
+    </div>
+
+    <!-- Modal / Drawer Layer (Title, Haggle, Restore, Van, Auction, Summary, Finale, Help) -->
+    <div id="overlay-root" class="overlay-root"></div>
+
+    <!-- DNEP Footer -->
+    <footer class="dnep-footer">
+      <span>Made by DNEP Education · Year 9 Percentages</span>
+      <span class="footer-controls">WASD / Arrows / Tap to walk · E to interact</span>
+    </footer>
+  </div>
+
+  <script type="module" src="bargain-3d.js"></script>
+</body>
+</html>
