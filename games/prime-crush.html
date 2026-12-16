@@ -235,17 +235,96 @@ html, body {
   background: rgba(255, 255, 255, 0.3);
 }
 
-/* Main Play Layout */
+/* Main 3-Column Full-Screen Play Layout */
 .play-area {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  padding: 14px 16px;
-  max-width: 980px;
+  gap: 16px;
+  padding: 10px 16px;
+  max-width: 1260px;
   width: 100%;
   margin: 0 auto;
+}
+
+.left-panel {
+  width: 280px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.left-log {
+  max-height: 130px;
+}
+
+.pen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--plum);
+  margin-bottom: 6px;
+}
+
+.pen-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pen-col {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+
+.pen-col.active {
+  outline: 2px solid #ffd447;
+  transform: scale(1.15);
+}
+
+.pen-clear {
+  background: #f3e4ff;
+  border: 1px solid #d8b4fe;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--plum);
+  cursor: pointer;
+}
+
+#pen-canvas {
+  display: block;
+  width: 100%;
+  height: 205px;
+  background: #fffdf7;
+  background-image: radial-gradient(#e5dcc8 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 2px solid #e3dfd0;
+  border-radius: 12px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.demo-canvas {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  margin: 0 auto 10px;
+  background: linear-gradient(180deg, #231044, #3e165c);
+  border: 3px solid #ffd447;
+  border-radius: 16px;
+  box-shadow: 0 6px 16px rgba(46, 16, 77, 0.25);
 }
 
 .board-stage {
@@ -762,6 +841,49 @@ html, body {
   font-size: 12.5px;
 }
 
+.diff-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.diff-pill {
+  background: #fff;
+  border: 2px solid #eadcf8;
+  border-radius: 14px;
+  padding: 7px 6px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: center;
+  transition: transform 0.1s ease, border-color 0.1s ease;
+}
+
+.diff-pill strong {
+  display: block;
+  font-size: 14px;
+  color: var(--plum);
+}
+
+.diff-pill span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b468f;
+}
+
+.diff-pill.active {
+  background: linear-gradient(135deg, #fff5dc, #e7efe6);
+  border-color: #1e4d3b;
+  box-shadow: 0 0 0 2px #ffd447;
+}
+
+.diff-desc {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e4d3b;
+  margin-bottom: 10px;
+}
+
 /* Touch / Arcade Buttons */
 .touch-controls {
   display: flex;
@@ -949,6 +1071,12 @@ html, body {
 }
 
 /* Android Portrait Responsive Layout — 100% single-screen, zero scrolling! */
+@media (max-width: 980px) {
+  .left-panel {
+    display: none;
+  }
+}
+
 @media (max-width: 820px) {
   .topbar {
     padding: 5px 10px;
@@ -1030,8 +1158,34 @@ html, body {
       </div>
     </header>
 
-    <!-- Main Play Layout: Board Left/Center + Right-Hand Mission Panel (just like Candy Crush & Dr. Mario!) -->
+    <!-- Main Full-Screen 3-Column Layout: Left (Solved Triples & Pen Pad) | Centre (Board) | Right (Mission & Problem List) -->
     <main class="play-area">
+      <!-- Left Side Panel: Solved Triples Gallery + Working-Out Pen Pad -->
+      <aside class="left-panel" aria-label="Solved Triples and Scratch Pen">
+        <div class="panel-card triples-card">
+          <div class="vault-head">
+            <span>Solved Triples &amp; Matches</span>
+            <span id="ui-triple-count" class="vault-count">0</span>
+          </div>
+          <div class="prev-log left-log" id="ui-prev-log">
+            <span class="prev-empty">Your matched triples stack up here!</span>
+          </div>
+        </div>
+
+        <div class="panel-card pen-card">
+          <div class="pen-head">
+            <span>✏️ Working Pen / Factor Tree</span>
+            <div class="pen-tools">
+              <button type="button" class="pen-col active" data-pen="#1e4d3b" style="background:#1e4d3b" title="Green"></button>
+              <button type="button" class="pen-col" data-pen="#e63956" style="background:#e63956" title="Red"></button>
+              <button type="button" class="pen-col" data-pen="#1d7be0" style="background:#1d7be0" title="Blue"></button>
+              <button type="button" id="btn-pen-clear" class="pen-clear">Clear</button>
+            </div>
+          </div>
+          <canvas id="pen-canvas" width="260" height="220" aria-label="Drawing scratchpad for factor trees and working"></canvas>
+        </div>
+      </aside>
+
       <section class="board-stage">
         <div class="trial-banner" id="ui-trial-banner" hidden>
           <span id="ui-trial-text">Trial 1/2</span>
@@ -1042,14 +1196,14 @@ html, body {
         <!-- Android / Touch Arcade Controls underneath board on mobile & clickable on desktop -->
         <div class="touch-controls" id="touch-controls" aria-label="Touch Controls">
           <button type="button" class="pad-btn" id="btn-left" aria-label="Move Left">◀</button>
-          <button type="button" class="pad-btn pad-rotate" id="btn-rotate" aria-label="Rotate Capsule">↻</button>
+          <button type="button" class="pad-btn pad-rotate" id="btn-rotate" aria-label="Rotate Piece">↻</button>
           <button type="button" class="pad-btn" id="btn-right" aria-label="Move Right">▶</button>
           <button type="button" class="pad-btn pad-drop" id="btn-down" aria-label="Soft Drop">▼</button>
           <button type="button" class="pad-btn pad-slam" id="btn-slam" aria-label="Hard Drop">⤓</button>
         </div>
       </section>
 
-      <!-- Right-Hand Mission Panel -->
+      <!-- Right-Hand Mission & Problem List Panel -->
       <aside class="mission-panel" aria-label="Current Level Mission">
         <div class="panel-card mission-card">
           <div class="mission-head-row">
@@ -1115,14 +1269,10 @@ html, body {
 
         <div class="panel-card vault-card">
           <div class="vault-head">
-            <span id="ui-vault-title">Prime Vault (Collected)</span>
+            <span id="ui-vault-title">Problem &amp; Target List</span>
             <span id="ui-vault-count" class="vault-count">0 / 12</span>
           </div>
           <div class="vault-grid" id="ui-vault-grid"></div>
-          <div class="prev-head">Previous Answers:</div>
-          <div class="prev-log" id="ui-prev-log">
-            <span class="prev-empty">Match 3+ targets to record answers here!</span>
-          </div>
         </div>
 
         <div class="panel-card ref-card">
