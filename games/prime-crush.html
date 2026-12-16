@@ -711,6 +711,57 @@ html, body {
   font-weight: 900;
 }
 
+/* Slow-Start Trial Banner & Tutorial Card */
+.trial-banner {
+  width: min(420px, 92vw);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: linear-gradient(90deg, #fff4d6, #ffe8a3);
+  border: 2.5px solid #e0b23e;
+  border-radius: 14px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--plum);
+  box-shadow: 0 4px 12px rgba(46, 16, 77, 0.25);
+}
+
+.trial-skip {
+  background: var(--dnep-green);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tut-card-box {
+  background: #fff8e7;
+  border: 2px solid #ffd447;
+  border-radius: 16px;
+  padding: 12px 14px;
+  text-align: left;
+  margin: 10px 0 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--plum);
+}
+
+.tut-warn {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1.5px dashed #f5c65d;
+  color: #9f1239;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
 /* Touch / Arcade Buttons */
 .touch-controls {
   display: flex;
@@ -971,6 +1022,7 @@ html, body {
         <h1 class="logo-title">Prime &amp; Epoch <span>Saga</span></h1>
       </div>
       <div class="top-btns">
+        <button type="button" id="btn-tutorial" class="pill-btn" title="Level Tutorial">?</button>
         <button type="button" id="btn-board-scores" class="pill-btn">🏆 Leaderboard</button>
         <button type="button" id="btn-map" class="pill-btn">Saga Map</button>
         <button type="button" id="btn-pause" class="pill-btn" title="Pause">⏸</button>
@@ -981,6 +1033,10 @@ html, body {
     <!-- Main Play Layout: Board Left/Center + Right-Hand Mission Panel (just like Candy Crush & Dr. Mario!) -->
     <main class="play-area">
       <section class="board-stage">
+        <div class="trial-banner" id="ui-trial-banner" hidden>
+          <span id="ui-trial-text">Trial 1/2</span>
+          <button type="button" id="btn-skip-trial" class="trial-skip">Skip Trial</button>
+        </div>
         <canvas id="board" width="440" height="650" aria-label="Prime Crush Saga game board"></canvas>
 
         <!-- Android / Touch Arcade Controls underneath board on mobile & clickable on desktop -->
