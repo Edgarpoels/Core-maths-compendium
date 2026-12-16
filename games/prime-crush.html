@@ -587,6 +587,130 @@ html, body {
   line-height: 1.35;
 }
 
+/* Prime Vault & Previous Answers Log */
+.vault-card {
+  padding: 10px 12px;
+}
+
+.vault-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--plum);
+  margin-bottom: 6px;
+}
+
+.vault-count {
+  background: #e7efe6;
+  color: #1e4d3b;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.vault-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.vault-chip {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  background: #ede6f5;
+  color: #8c76a8;
+  border: 1.5px solid #dfd3ee;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.vault-chip.found {
+  background: linear-gradient(135deg, #22c55e, #1e4d3b);
+  color: #fff;
+  border-color: #ffd447;
+  box-shadow: 0 2px 6px rgba(30, 77, 59, 0.28);
+  transform: scale(1.05);
+}
+
+.prev-head {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #7c589e;
+  margin-bottom: 4px;
+}
+
+.prev-log {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 58px;
+  overflow-y: auto;
+}
+
+.prev-pill {
+  background: #fff4d6;
+  border: 1.5px solid #f59e0b;
+  color: #6b21a8;
+  border-radius: 8px;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.prev-empty {
+  font-size: 11.5px;
+  color: #8c76a8;
+  font-style: italic;
+}
+
+/* Leaderboard Table */
+.lb-form {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 10px 0 12px;
+}
+
+.lb-input {
+  border: 2px solid #a855f7;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--plum);
+  width: 190px;
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 10px 0 14px;
+  text-align: left;
+}
+
+.lb-table th, .lb-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid #eadcf8;
+}
+
+.lb-table th {
+  background: #f5ecff;
+  color: var(--plum);
+  font-weight: 900;
+}
+
 /* Touch / Arcade Buttons */
 .touch-controls {
   display: flex;
@@ -821,7 +945,7 @@ html, body {
     padding: 6px 8px;
     margin-bottom: 0;
   }
-  .rule-box, .next-card, .controls-legend, .ui-guide-pill {
+  .rule-box, .next-card, .vault-card, .controls-legend, .ui-guide-pill {
     display: none;
   }
   #board {
@@ -847,6 +971,7 @@ html, body {
         <h1 class="logo-title">Prime &amp; Epoch <span>Saga</span></h1>
       </div>
       <div class="top-btns">
+        <button type="button" id="btn-board-scores" class="pill-btn">🏆 Leaderboard</button>
         <button type="button" id="btn-map" class="pill-btn">Saga Map</button>
         <button type="button" id="btn-pause" class="pill-btn" title="Pause">⏸</button>
         <button type="button" id="btn-mute" class="pill-btn" title="Toggle Sound">🔊</button>
@@ -929,6 +1054,18 @@ html, body {
               </div>
               <button type="button" id="btn-phoenix" class="phoenix-btn" disabled>🔥 Dive [F]</button>
             </div>
+          </div>
+        </div>
+
+        <div class="panel-card vault-card">
+          <div class="vault-head">
+            <span id="ui-vault-title">Prime Vault (Collected)</span>
+            <span id="ui-vault-count" class="vault-count">0 / 12</span>
+          </div>
+          <div class="vault-grid" id="ui-vault-grid"></div>
+          <div class="prev-head">Previous Answers:</div>
+          <div class="prev-log" id="ui-prev-log">
+            <span class="prev-empty">Match 3+ targets to record answers here!</span>
           </div>
         </div>
 
