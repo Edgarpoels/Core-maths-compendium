@@ -752,43 +752,58 @@ html, body {
   font-style: italic;
 }
 
-/* Leaderboard Table */
-.lb-form {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin: 10px 0 12px;
-}
-
-.lb-input {
-  border: 2px solid #a855f7;
+/* Leaderboard: three letters, arcade style (leaderboard.js) */
+.lb-entry { margin: 4px 0 14px; }
+.lb-ask { margin: 0 0 8px; font-weight: 800; color: var(--plum); }
+.lb-reels { display: flex; justify-content: center; gap: 10px; }
+.lb-reel { display: grid; gap: 4px; width: 64px; }
+.lb-letter {
+  background: #2e104d;
+  color: #ffd447;
   border-radius: 12px;
-  padding: 8px 12px;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 800;
-  color: var(--plum);
-  width: 190px;
-}
-
-.lb-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  margin: 10px 0 14px;
-  text-align: left;
-}
-
-.lb-table th, .lb-table td {
-  padding: 7px 8px;
-  border-bottom: 1px solid #eadcf8;
-}
-
-.lb-table th {
-  background: #f5ecff;
-  color: var(--plum);
+  font-size: 40px;
   font-weight: 900;
+  line-height: 60px;
+  text-align: center;
+  user-select: none;
 }
+.lb-letter:focus-visible, .lb-arrow:focus-visible, .lb-tab:focus-visible { outline: 3px solid #1d7be0; outline-offset: 2px; }
+.lb-arrow {
+  height: 44px;
+  border: 2px solid #eadcf8;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--plum);
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lb-save { margin-top: 12px; }
+.lb-save:disabled { opacity: 0.6; cursor: default; }
+.lb-say { min-height: 1.3em; margin: 6px 0 0; font-size: 13.5px; font-weight: 700; color: #9f1239; }
+.lb-done { margin: 0 0 8px; font-weight: 800; color: var(--dnep-green); }
+.lb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.lb-tab {
+  min-height: 44px;
+  border: 2px solid #eadcf8;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--plum);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.lb-tab[aria-pressed="true"] { background: var(--dnep-green); border-color: var(--dnep-green); color: #fff; }
+.lb-empty { margin: 22px 0; color: #6b468f; }
+.lb-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 8px 0 14px; text-align: left; font-variant-numeric: tabular-nums; }
+.lb-table th, .lb-table td { padding: 7px 6px; border-bottom: 1px solid #eadcf8; white-space: nowrap; }
+.lb-table th { background: #f5ecff; color: var(--plum); font-weight: 900; }
+.lb-rank { color: #6b468f; font-weight: 800; }
+.lb-letters { font-weight: 900; font-size: 17px; letter-spacing: 3px; color: var(--plum); }
+.lb-score { font-weight: 900; }
+.lb-stars { color: #b45309; }
+.lb-me td { background: #fff4d6; }
 
 /* Slow-Start Trial Banner & Tutorial Card */
 .trial-banner {
@@ -1317,6 +1332,7 @@ html, body {
     </footer>
   </div>
 
-  <script type="module" src="prime-crush.js"></script>
+  <script src="leaderboard.js?v=1"></script>
+  <script type="module" src="prime-crush.js?v=2"></script>
 </body>
 </html>
